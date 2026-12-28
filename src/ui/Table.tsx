@@ -143,12 +143,12 @@ function PlayerSeat({
 
 function Result({
   game,
-  dispatch,
+  advance,
   restart,
   duration,
 }: {
   game: TableView;
-  dispatch: (action: Action) => void;
+  advance?: () => void;
   restart?: () => void;
   duration: number;
 }) {
@@ -170,9 +170,13 @@ function Result({
             : 'Колода сыграна полностью.'}{' '}
           Новый взнос — {game.ante + 1}.
         </p>
-        <button className="primary" onClick={() => dispatch('next')}>
-          Начать уровень <ArrowRight size={17} />
-        </button>
+        {advance ? (
+          <button className="primary" onClick={advance}>
+            Начать уровень <ArrowRight size={17} />
+          </button>
+        ) : (
+          <small className="muted">Новый уровень начнётся автоматически.</small>
+        )}
       </motion.div>
     );
   const awards = game.hand?.pots.flatMap((pot) => pot.awards) ?? [];
@@ -189,7 +193,9 @@ function Result({
           ? `${game.players[game.winner].name} побеждает!`
           : winners.length === 1
             ? `${winnerNames} выигрывает`
-            : 'Банк распределён'}
+            : winners.length > 1
+              ? `Выиграли ${winnerNames}`
+              : 'Банк распределён'}
       </h3>
       <div className="payouts">
         {game.hand?.pots.map((pot, index) => (
@@ -206,9 +212,17 @@ function Result({
           </span>
         ))}
       </div>
-      {(game.winner === null || restart) && (
-        <button className="primary" onClick={game.winner === null ? () => dispatch('next') : restart}>
-          {game.winner === null ? 'Следующая раздача' : 'Новая партия'} <ArrowRight size={17} />
+      {game.phase === 'result' &&
+        (advance ? (
+          <button className="primary" onClick={advance}>
+            Следующая раздача <ArrowRight size={17} />
+          </button>
+        ) : (
+          <small className="muted">Следующая раздача начнётся автоматически.</small>
+        ))}
+      {game.phase === 'winner' && restart && (
+        <button className="primary" onClick={restart}>
+          Новая партия <ArrowRight size={17} />
         </button>
       )}
     </motion.div>
@@ -278,6 +292,7 @@ export function Table({
   pass,
   effects,
   dispatch,
+  advance,
   acceptPass,
   restart,
   reaction,
@@ -289,6 +304,7 @@ export function Table({
   pass: number | null;
   effects: Effects;
   dispatch: (action: Action, to?: number) => void;
+  advance?: () => void;
   acceptPass?: () => void;
   restart?: () => void;
   reaction: string;
@@ -489,13 +505,7 @@ export function Table({
           )}
         </div>
       ) : (
-        <Result
-          key={game.phase}
-          game={game}
-          dispatch={dispatch}
-          restart={restart}
-          duration={duration}
-        />
+        <Result key={game.phase} game={game} advance={advance} restart={restart} duration={duration} />
       )}
       {restart && (
         <div className="table-footer">

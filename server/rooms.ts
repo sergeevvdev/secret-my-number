@@ -2,7 +2,14 @@ import { randomInt, randomUUID } from 'node:crypto';
 import type { PushSubscription } from 'web-push';
 import { z } from 'zod';
 import { defaultConfig, type Card, type Config } from '../src/engine/config';
-import { apply, commandSchema, createGame, tableView, type Game } from '../src/engine/game';
+import {
+  apply,
+  commandSchema,
+  createGame,
+  tableView,
+  type Command,
+  type Game,
+} from '../src/engine/game';
 import type { Profile, Snapshot } from '../src/contracts';
 export class Invalid extends Error {}
 export type Guest = Profile & { key: string; push?: PushSubscription };
@@ -37,15 +44,27 @@ const move = commandSchema
   .strict();
 export function play(room: Room, seat: number, data: unknown) {
   const cmd = move.parse(data);
+  if (cmd.action === 'next') throw new Invalid('Следующую раздачу начинает сервер.');
   const game = room.game;
   if (!game || cmd.matchId !== game.id) throw new Invalid('Эта партия завершена.');
   const id = seat + '/' + cmd.id;
   if (game.accepted.includes(id)) return;
   if (cmd.handId !== (game.phase === 'level' ? null : (game.hand?.id ?? null)))
     throw new Invalid('Раздача уже сменилась.');
-  const result = apply(game, { ...cmd, id, seat }, shuffled);
+  room.game = applyMove(game, { ...cmd, id, seat });
+}
+export function advanceMatch(game: Game) {
+  return applyMove(game, {
+    id: 'server/next/' + game.revision,
+    action: 'next',
+    revision: game.revision,
+    seat: 0,
+  });
+}
+function applyMove(game: Game, cmd: Command) {
+  const result = apply(game, cmd, shuffled);
   if (result.error) throw new Invalid(result.error);
-  room.game = result.game;
+  return result.game;
 }
 export function seatOf(room: Room, key: string) {
   const seat = room.members.findIndex((m) => m.key === key);

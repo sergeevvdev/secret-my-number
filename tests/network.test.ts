@@ -120,9 +120,35 @@ it('сохраняет место и принятый ход после рест
   expect((await send(resumed, 'play', cmd)).ok).toBe(true);
   // Only the disconnected opponent is due to act. The server checks after the grace period.
   await expect.poll(async () => (await state(code, cookies[turn])).game?.phase).toBe('result');
+  const result = (await state(code, cookies[turn])).game!;
+  const earlyAdvance = await send(resumed, 'play', {
+    ...cmd,
+    id: 'early-next',
+    revision: result.revision,
+    action: 'next',
+  });
+  expect(earlyAdvance.ok).toBe(false);
+  expect((await state(code, cookies[turn])).game).toEqual(result);
+
+  resumed.disconnect();
+  await expect
+    .poll(async () => (await state(code, cookies[turn])).players.some((p) => p.online))
+    .toBe(false);
+  await delay(4100);
+  expect((await state(code, cookies[turn])).game).toEqual(result);
+
+  await stop();
+  await launch();
+  await Promise.all(cookies.map((cookie) => connect(code, cookie)));
+  await expect
+    .poll(async () => (await state(code, cookies[turn])).game?.hand?.id, { timeout: 8000 })
+    .toBe(result.hand!.id + 1);
+  const next = (await state(code, cookies[turn])).game!;
+  expect(next.revision).toBe(result.revision + 1);
+  expect(next.players.map((p) => p.stack)).toEqual(result.players.map((p) => p.stack - next.ante));
   expect((await fetch(origin + '/api/rooms/' + code)).status).toBe(401);
   expect((await fetch(origin + '/api/dev')).status).toBe(404);
-}, 30000);
+}, 45000);
 it('передаёт лобби и удерживает ход, когда все игроки отключены', async () => {
   const create = await post('/api/rooms', { name: 'А', avatar: 0 });
   const { code } = await create.json(),

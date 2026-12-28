@@ -56,19 +56,24 @@ for (const count of [2, 3, 4]) {
         await active.getByRole('button', { name: 'Чек', exact: true }).click();
         await expect.poll(async () => (await inspect(host)).game!.revision).toBe(current.revision + 1);
       }
-      for (const page of pages) await expect(page.getByText('Вскрытие', { exact: true })).toBeVisible();
-      await actor.getByRole('button', { name: 'Следующая раздача' }).click();
-      await expect(host.locator('.table-title')).toContainText('2');
+      await expect(host.locator('[data-flight="award"]').first()).toBeAttached();
+      for (const page of pages) {
+        await expect(page.getByText('Вскрытие', { exact: true })).toBeVisible();
+        await expect(page.getByText(/^Основной банк/)).toBeVisible();
+        await expect(page.getByRole('button', { name: 'Следующая раздача' })).toHaveCount(0);
+      }
+      for (const page of pages) {
+        await expect(page.locator('.table-title')).toHaveText('Раздача 2', { timeout: 8000 });
+        await expect(page.locator('.seat-own').getByLabel('Скрытая карта')).toHaveCount(1);
+      }
       if (count === 2) {
         for (let hand = 0; hand < 12; hand++) {
-          let state = (await inspect(host)).game!;
-          if (state.phase === 'winner') break;
-          if (state.phase === 'result') {
-            await host.getByRole('button', { name: 'Следующая раздача' }).click();
-            await expect.poll(async () => (await inspect(host)).game!.phase).toBe('betting');
-          }
+          await expect
+            .poll(async () => (await inspect(host)).game!.phase, { timeout: 8000 })
+            .toMatch(/^(betting|winner)$/);
+          if ((await inspect(host)).game!.phase === 'winner') break;
           for (let n = 0; n < 2; n++) {
-            state = (await inspect(host)).game!;
+            const state = (await inspect(host)).game!;
             if (state.phase !== 'betting') break;
             const active = pages[state.hand!.turn!];
             const action =

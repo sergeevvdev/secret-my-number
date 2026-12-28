@@ -250,6 +250,7 @@ function App() {
               pass={pass}
               effects={effects}
               dispatch={(action, to) => dispatch(view, action, to)}
+              advance={() => dispatch(view, 'next')}
               restart={() => show('new')}
               reaction={reaction}
               acceptPass={() => {

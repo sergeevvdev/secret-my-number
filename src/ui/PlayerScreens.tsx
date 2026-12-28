@@ -60,6 +60,7 @@ export function PlayerScreens({
               pass={null}
               effects={effects}
               dispatch={(action, to) => dispatch(seat, action, to)}
+              advance={() => dispatch(seat, 'next')}
               restart={restart}
               reaction={reaction}
             />

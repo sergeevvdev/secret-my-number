@@ -8,7 +8,7 @@ import { Server } from 'socket.io';
 import { z } from 'zod';
 import { codePattern, profile, symbols } from '../src/contracts';
 import { legalActions } from '../src/engine/game';
-import { Invalid, newCode, play, seatOf, snapshot, startMatch, type Room } from './rooms';
+import { advanceMatch, Invalid, newCode, play, seatOf, snapshot, startMatch, type Room } from './rooms';
 import { openStore } from './store';
 import { notify, pushKey, subscribe } from './push';
 
@@ -114,6 +114,7 @@ function transferHost(room: Room) {
 }
 type Timer = {
   tag: string;
+  turn: number | null;
   timeout?: NodeJS.Timeout;
   fire?: () => void;
   remaining: number;
@@ -121,17 +122,25 @@ type Timer = {
 };
 const timers = new Map<string, Timer>();
 function syncTimer(room: Room) {
-  const turn = room.game?.hand?.turn;
+  const game = room.game;
+  const turn = game?.hand?.turn ?? null;
   const active = online(room.code);
-  const tag = room.game?.id + '/' + room.game?.revision;
-  let timer = timers.get(room.code);
-  if (timer && (timer.tag !== tag || turn == null || active.has(room.members[turn].key))) {
-    clearTimeout(timer.timeout);
+  const tag = game ? game.id + '/' + game.revision : '';
+  const delay =
+    game?.phase === 'result'
+      ? 4000
+      : game?.phase === 'level'
+        ? 2000
+        : turn !== null && !active.has(room.members[turn].key)
+          ? Number(process.env.GRACE_MS || 60000)
+          : null;
+  const previous = timers.get(room.code);
+  if (previous && (previous.tag !== tag || delay === null)) {
+    clearTimeout(previous.timeout);
     timers.delete(room.code);
-    timer = undefined;
   }
-  if (turn == null || active.has(room.members[turn].key)) return;
-  timer ??= { tag, remaining: Number(process.env.GRACE_MS || 60000), deadline: Date.now() };
+  if (delay === null) return;
+  const timer: Timer = timers.get(room.code) ?? { tag, turn, remaining: delay, deadline: Date.now() };
   timers.set(room.code, timer);
   if (!active.size) {
     if (timer.timeout) {
@@ -142,33 +151,46 @@ function syncTimer(room: Room) {
     return;
   }
   if (timer.timeout) return;
-  timer.deadline = Date.now() + timer.remaining;
-  timer.fire = () => {
+  function schedule(ms: number) {
+    timer.deadline = Date.now() + ms;
+    timer.timeout = setTimeout(fire, ms);
+  }
+  function fire() {
     void serial(room.code, async () => {
       if (timers.get(room.code) !== timer || !timer.timeout) return;
-      timers.delete(room.code);
       const current = await read(room.code);
       const game = current.game;
-      if (
-        game &&
-        tag === game.id + '/' + game.revision &&
-        online(room.code).size &&
-        !online(room.code).has(current.members[turn].key)
-      ) {
-        const legal = legalActions(game, turn);
-        play(current, turn, {
-          matchId: game.id,
-          handId: game.hand!.id,
-          revision: game.revision,
-          id: randomUUID(),
-          action: legal.actions.includes('check') ? 'check' : 'fold',
-        });
+      const active = online(room.code);
+      if (!active.size) {
+        syncTimer(current);
+        return;
+      }
+      if (game && tag === game.id + '/' + game.revision) {
+        if (turn === null) {
+          current.game = advanceMatch(game);
+        } else if (!active.has(current.members[turn].key)) {
+          const legal = legalActions(game, turn);
+          play(current, turn, {
+            matchId: game.id,
+            handId: game.hand!.id,
+            revision: game.revision,
+            id: randomUUID(),
+            action: legal.actions.includes('check') ? 'check' : 'fold',
+          });
+        }
+      }
+      if (current.game !== game) {
+        if (current.game?.phase === 'winner') transferHost(current);
         await store.save(current);
       }
+      timers.delete(room.code);
       publish(current);
-    }).catch(() => undefined);
-  };
-  timer.timeout = setTimeout(timer.fire, timer.remaining);
+    }).catch(() => {
+      if (timers.get(room.code) === timer && timer.timeout) schedule(1000);
+    });
+  }
+  timer.fire = fire;
+  schedule(timer.remaining);
 }
 function publish(room: Room) {
   const active = online(room.code);
@@ -252,7 +274,7 @@ const labIdentity = labMode
       read,
       (code) => {
         const timer = timers.get(code);
-        if (!timer?.timeout || !timer.fire) return false;
+        if (!timer?.timeout || !timer.fire || timer.turn === null) return false;
         clearTimeout(timer.timeout);
         timer.fire();
         return true;
