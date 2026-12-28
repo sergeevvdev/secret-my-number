@@ -12,7 +12,7 @@
     "test:e2e": "playwright test",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "start": "tsx server/main.ts",
+    "start": "pnpm build && tsx server/main.ts",
     "dev:network": "tsx server/main.ts --dev --lab"
   },
   "dependencies": {
