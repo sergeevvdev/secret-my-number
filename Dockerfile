@@ -1,10 +1,9 @@
 FROM node:24-alpine AS build
 WORKDIR /app
-RUN --mount=type=secret,id=registry_ca,target=/etc/ssl/certs/ca-certificates.crt NODE_EXTRA_CA_CERTS=/etc/ssl/certs/ca-certificates.crt npm install -g pnpm@11.25.0
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
-RUN --mount=type=secret,id=registry_ca,target=/etc/ssl/certs/ca-certificates.crt NODE_EXTRA_CA_CERTS=/etc/ssl/certs/ca-certificates.crt pnpm install --frozen-lockfile
+COPY package.json package-lock.json ./
+RUN --mount=type=secret,id=registry_ca,target=/etc/ssl/certs/ca-certificates.crt NODE_EXTRA_CA_CERTS=/etc/ssl/certs/ca-certificates.crt npm ci --no-audit
 COPY . .
-RUN pnpm build && pnpm prune --prod
+RUN npm run build && npm prune --omit=dev --no-audit
 
 FROM node:24-alpine
 ENV NODE_ENV=production

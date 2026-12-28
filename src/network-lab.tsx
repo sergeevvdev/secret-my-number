@@ -24,7 +24,7 @@ async function request(path: string, body: unknown) {
   if (!response.ok)
     throw new Error(
       (await response.json().catch(() => ({}))).error ||
-        'Запустите pnpm dev:network и откройте ссылку из терминала.',
+        'Запустите npm run dev:network и откройте ссылку из терминала.',
     );
   return response.json();
 }

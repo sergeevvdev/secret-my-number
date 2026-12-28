@@ -11,7 +11,7 @@ export default defineConfig({
   webServer: target
     ? undefined
     : {
-        command: 'pnpm dev',
+        command: 'npm run dev',
         url: baseURL + '/api/health',
         timeout: 60000,
         env: { PORT: '3199', DATABASE_URL: '', DATA_DIR: join(tmpdir(), 'smn-browser-' + process.pid) },

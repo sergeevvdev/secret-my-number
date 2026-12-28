@@ -8,12 +8,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version-file: .node-version
-      - run: npm install -g pnpm@11.25.0
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm lint && pnpm test && pnpm build
-      - run: pnpm exec playwright install --with-deps chromium
-      - run: pnpm test:e2e
+      - run: npm ci
+      - run: npm run lint && npm test && npm run build
+      - run: npm exec -- playwright install --with-deps chromium
+      - run: npm run test:e2e
       - run: docker compose up --build -d --wait
-      - run: TEST_BASE_URL=http://localhost:3000 pnpm test:e2e online.spec.ts pwa.spec.ts
+      - run: TEST_BASE_URL=http://localhost:3000 npm run test:e2e -- online.spec.ts pwa.spec.ts
       - if: always()
         run: docker compose down
