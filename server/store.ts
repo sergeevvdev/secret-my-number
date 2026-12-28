@@ -1,7 +1,32 @@
 import { mkdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
+import { setTimeout as delay } from 'node:timers/promises';
 import { Pool } from 'pg';
 import type { Room } from './rooms';
+
+const retryableConnectionErrors = new Set([
+  'EAI_AGAIN',
+  'ENOTFOUND',
+  'ECONNREFUSED',
+  'ECONNRESET',
+  'ETIMEDOUT',
+  '57P03', // PostgreSQL is starting up.
+]);
+
+async function connectToPostgres(pool: Pool) {
+  const maxAttempts = 30;
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await pool.connect();
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (!code || !retryableConnectionErrors.has(code) || attempt >= maxAttempts) throw error;
+      if (attempt === 1) console.warn(`Ждём подключения к PostgreSQL (${code}).`);
+      await delay(1000);
+    }
+  }
+}
+
 export async function openStore() {
   const pool = process.env.DATABASE_URL
     ? new Pool({ connectionString: process.env.DATABASE_URL })
@@ -10,11 +35,16 @@ export async function openStore() {
   const schema =
     'CREATE TABLE IF NOT EXISTS rooms (code TEXT PRIMARY KEY, body TEXT NOT NULL, updated BIGINT NOT NULL)';
   if (pool) {
-    const lease = await pool.connect();
-    if (!(await lease.query('SELECT pg_try_advisory_lock(93178251) AS ok')).rows[0].ok)
-      throw new Error('Эта база уже обслуживается другим игровым сервером.');
+    const lease = await connectToPostgres(pool);
     lease.on('error', () => process.exit(1));
-    await pool.query(schema);
+    try {
+      if (!(await lease.query('SELECT pg_try_advisory_lock(93178251) AS ok')).rows[0].ok)
+        throw new Error('Эта база уже обслуживается другим игровым сервером.');
+      await lease.query(schema);
+    } catch (error) {
+      lease.release(true);
+      throw error;
+    }
   } else {
     const path = process.env.DATA_DIR || '.data';
     mkdirSync(path, { recursive: true, mode: 0o700 });
