@@ -87,6 +87,8 @@ function PlayerSeat({
   duration,
   showCards,
   showBet,
+  badge,
+  reaction,
 }: {
   player: Seat;
   own: boolean;
@@ -94,6 +96,8 @@ function PlayerSeat({
   duration: number;
   showCards: boolean;
   showBet: boolean;
+  badge?: string;
+  reaction?: string;
 }) {
   return (
     <div
@@ -108,7 +112,13 @@ function PlayerSeat({
         ))}
       <div className="seat-pill">
         <span className="seat-info">
+          {reaction && (
+            <span className="seat-reaction" role="status">
+              {reaction}
+            </span>
+          )}
           <strong title={player.name}>
+            {badge && <span aria-hidden="true">{badge} </span>}
             {player.name}
             {own && <span className="you"> · Вы</span>}
           </strong>
@@ -139,7 +149,7 @@ function Result({
 }: {
   game: TableView;
   dispatch: (action: Action) => void;
-  restart: () => void;
+  restart?: () => void;
   duration: number;
 }) {
   const appear = {
@@ -196,9 +206,11 @@ function Result({
           </span>
         ))}
       </div>
-      <button className="primary" onClick={game.winner === null ? () => dispatch('next') : restart}>
-        {game.winner === null ? 'Следующая раздача' : 'Новая партия'} <ArrowRight size={17} />
-      </button>
+      {(game.winner === null || restart) && (
+        <button className="primary" onClick={game.winner === null ? () => dispatch('next') : restart}>
+          {game.winner === null ? 'Следующая раздача' : 'Новая партия'} <ArrowRight size={17} />
+        </button>
+      )}
     </motion.div>
   );
 }
@@ -269,6 +281,8 @@ export function Table({
   acceptPass,
   restart,
   reaction,
+  reactionSeat,
+  badges,
 }: {
   game: TableView;
   view: number | null;
@@ -276,8 +290,10 @@ export function Table({
   effects: Effects;
   dispatch: (action: Action, to?: number) => void;
   acceptPass?: () => void;
-  restart: () => void;
+  restart?: () => void;
   reaction: string;
+  reactionSeat?: number;
+  badges?: string[];
 }) {
   const [wager, setWager] = useState<number | null>(null);
   const players = game.players;
@@ -333,6 +349,8 @@ export function Table({
                 <PlayerSeat
                   key={player.seat}
                   player={player}
+                  badge={badges?.[player.seat]}
+                  reaction={reactionSeat === player.seat ? reaction : undefined}
                   own={false}
                   acting={turn === player.seat}
                   duration={duration}
@@ -342,7 +360,7 @@ export function Table({
               ))}
             </div>
             <div className="bank">
-              {reaction && pass === null && (
+              {reaction && reactionSeat === undefined && pass === null && (
                 <span className="reaction-pop" role="status">
                   {reaction}
                 </span>
@@ -362,6 +380,8 @@ export function Table({
               <div className="own-position">
                 <PlayerSeat
                   player={own}
+                  badge={badges?.[own.seat]}
+                  reaction={reactionSeat === own.seat ? reaction : undefined}
                   own
                   acting={turn === own.seat}
                   duration={duration}
@@ -477,11 +497,13 @@ export function Table({
           duration={duration}
         />
       )}
-      <div className="table-footer">
-        <button className="text-button" onClick={restart}>
-          <RotateCw size={13} /> Новая партия
-        </button>
-      </div>
+      {restart && (
+        <div className="table-footer">
+          <button className="text-button" onClick={restart}>
+            <RotateCw size={13} /> Новая партия
+          </button>
+        </div>
+      )}
     </section>
   );
 }

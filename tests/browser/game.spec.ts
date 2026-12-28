@@ -12,7 +12,7 @@ async function closeDev(page: Page) {
 
 test.beforeEach(async ({ page }) => {
   page.on('dialog', (dialog) => dialog.accept());
-  await page.goto('/');
+  await page.goto('/practice');
 });
 
 for (const seats of [2, 3, 4]) {

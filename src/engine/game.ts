@@ -59,7 +59,7 @@ export const contribution = (entry: Entry) => entry.ante + entry.bet;
 export const potTotal = (game: Game) => sum(game.hand?.entries.map(contribution) ?? []);
 const distance = (seat: number, first: number, count: number) => (seat - first + count) % count;
 
-export function createGame(input: Config): Game {
+export function createGame(input: Config, makeDeck = deckFor): Game {
   const config = configSchema.parse(input);
   const seats = config.names.length;
   if (config.stacks.length !== seats || (config.first !== undefined && config.first >= seats)) {
@@ -67,7 +67,7 @@ export function createGame(input: Config): Game {
   }
   if (config.ranks * config.copies < seats)
     throw new Error('В полной колоде должно хватать карт на все места.');
-  const deck = deckFor(config, config.level);
+  const deck = makeDeck(config, config.level);
   const discard = takeRanks(deck, config.discard);
   const prefix = takeRanks(deck, config.prefix);
   if (prefix.length && prefix.length + deck.length < seats) {
@@ -92,11 +92,11 @@ export function createGame(input: Config): Game {
     remaining: [],
     winner: null,
   };
-  advance(game);
+  advance(game, makeDeck);
   return game;
 }
 
-function advance(game: Game) {
+function advance(game: Game, makeDeck: typeof deckFor) {
   const seats = game.players.flatMap((player, seat) => (player.stack > 0 ? [seat] : []));
   if (game.phase === 'result') {
     if (game.deck.length < seats.length) {
@@ -107,7 +107,7 @@ function advance(game: Game) {
   } else {
     game.level++;
     game.ante++;
-    game.deck = deckFor(game.config, game.level);
+    game.deck = makeDeck(game.config, game.level);
     game.discard = [];
     game.remaining = [];
   }
@@ -253,7 +253,11 @@ export function legalActions(game: Game, seat: number) {
   };
 }
 
-export function apply(game: Game, command: Command): { game: Game; error?: string; events: string[] } {
+export function apply(
+  game: Game,
+  command: Command,
+  makeDeck = deckFor,
+): { game: Game; error?: string; events: string[] } {
   const reject = (error: string) => ({ game, error, events: [] });
   if (!commandSchema.safeParse(command).success) return reject('Некорректная команда или сумма.');
   if (game.accepted.includes(command.id)) return reject('Этот actionId уже принят.');
@@ -275,7 +279,7 @@ export function apply(game: Game, command: Command): { game: Game; error?: strin
   next.revision++;
   next.accepted.push(command.id);
   if (action === 'next') {
-    advance(next);
+    advance(next, makeDeck);
   } else {
     const hand = next.hand!;
     const index = hand.entries.findIndex((entry) => entry.seat === seat);

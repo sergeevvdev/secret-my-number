@@ -1,0 +1,96 @@
+.online-shell {
+  max-width: 930px;
+  padding-block: 24px max(24px, env(safe-area-inset-bottom));
+}
+.room-card {
+  max-width: 540px;
+  margin: min(6vh, 48px) auto 18px;
+  padding: clamp(18px, 4vw, 36px);
+}
+.room-card h2 {
+  font: 600 clamp(26px, 5vw, 36px)/1.15 var(--display);
+  margin: 0 0 16px;
+}
+.room-card p,
+.room-rules,
+.online-options {
+  color: var(--muted);
+}
+.online-shell a {
+  color: var(--accent);
+  display: inline-block;
+  margin-block: 12px;
+}
+.room-card form,
+.room-card .field {
+  display: grid;
+  gap: 8px;
+}
+.room-card form {
+  gap: 16px;
+}
+.avatar-choices,
+.invite-line,
+.online-controls,
+.online-options {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.avatar-choices button {
+  font-size: 22px;
+}
+.invite-line input {
+  min-width: 0;
+  flex: 1;
+}
+.guest-list {
+  padding: 0;
+  list-style: none;
+  margin: 20px 0;
+}
+.guest-list li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-top: 1px solid var(--border);
+  padding: 12px 0;
+}
+.guest-list strong {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.guest-list small {
+  margin-left: auto;
+  white-space: nowrap;
+  color: var(--muted);
+}
+.online-controls,
+.online-options {
+  margin: 14px auto;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+.room-rules {
+  max-width: 540px;
+  margin: 12px auto;
+  font-size: 0.95rem;
+  line-height: 1.55;
+}
+.room-rules summary {
+  cursor: pointer;
+  padding: 10px 0;
+}
+.network-error {
+  background: #3e3024;
+  padding: 12px;
+  border-radius: 8px;
+  color: #ffe4ad;
+}
+.seat-reaction {
+  position: absolute;
+  inset: auto 0 100%;
+  text-align: center;
+  font-size: 1.75rem;
+  text-shadow: 0 2px 6px #19160c;
+}
