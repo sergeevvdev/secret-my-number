@@ -11,17 +11,23 @@ import type { Snapshot } from '../src/contracts';
 
 let api: ChildProcess, origin: string, dir: string;
 const clients: Socket[] = [];
-async function launch() {
-  api = spawn(process.execPath, ['--import', 'tsx', 'server/main.ts'], {
-    env: {
-      ...process.env,
-      PORT: new URL(origin).port,
-      DATA_DIR: dir,
-      DATABASE_URL: '',
-      GRACE_MS: '350',
+async function launch(lab = false) {
+  api = spawn(
+    process.execPath,
+    ['--import', 'tsx', 'server/main.ts', ...(lab ? ['--dev', '--lab'] : [])],
+    {
+      env: {
+        ...process.env,
+        PORT: new URL(origin).port,
+        DATA_DIR: dir,
+        DATABASE_URL: '',
+        GRACE_MS: lab ? '60000' : '350',
+        LAB_TOKEN: 'test-operator',
+        LAB_DATA_DIR: join(dir, 'lab'),
+      },
+      stdio: 'ignore',
     },
-    stdio: 'ignore',
-  });
+  );
   await vi.waitFor(async () => expect((await fetch(origin + '/api/health')).ok).toBe(true), {
     timeout: 20000,
     interval: 100,
@@ -57,9 +63,9 @@ async function post(path: string, body: unknown, cookie = '') {
     body: JSON.stringify(body),
   });
 }
-async function connect(code: string, cookie: string) {
+async function connect(code: string, cookie: string, ticket?: string) {
   const s = io(origin, {
-    auth: { code },
+    auth: { code, ticket },
     autoConnect: false,
     transports: ['websocket'],
     extraHeaders: { Cookie: cookie, Origin: origin },
@@ -136,3 +142,35 @@ it('передаёт лобби и удерживает ход, когда вс�
   await delay(600);
   expect((await state(code, b)).game).toEqual(before);
 });
+
+it('изолирует лабораторию и ускоряет только таймер выбранной тестовой комнаты', async () => {
+  expect((await post('/api/lab', { count: 2 })).status).toBe(404);
+  await stop();
+  await launch(true);
+  expect((await post('/api/lab', { count: 2 })).status).toBe(403);
+  const admin = (path: string, body: unknown) =>
+    fetch(origin + path, {
+      method: 'POST',
+      headers: {
+        Origin: origin,
+        Authorization: 'Bearer test-operator',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(body),
+    });
+  const { code, tickets } = await (await admin('/api/lab', { count: 2 })).json();
+  const sockets = [await connect(code, '', tickets[0]), await connect(code, '', tickets[1])];
+  const snapshot = (s: Socket) => new Promise<Snapshot>((resolve) => s.once('state', resolve));
+  const starting = snapshot(sockets[0]);
+  expect((await send(sockets[0], 'start')).ok).toBe(true);
+  const started = await starting;
+  expect(started.game!.players[0].rank).toBeNull();
+  const turn = started.game!.hand!.turn!;
+  const remaining = sockets[1 - turn];
+  const disconnected = snapshot(remaining);
+  sockets[turn].disconnect();
+  expect((await disconnected).players[turn].online).toBe(false);
+  const after = snapshot(remaining);
+  expect((await admin('/api/lab/' + code + '/advance', {})).ok).toBe(true);
+  expect((await after).game!.revision).toBe(started.game!.revision + 1);
+}, 30000);
