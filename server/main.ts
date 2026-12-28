@@ -382,6 +382,7 @@ http.use((err: unknown, _req: Request, res: Response, next: NextFunction) => {
 if (process.argv.includes('--dev')) {
   const { createServer } = await import('vite');
   const vite = await createServer({
+    cacheDir: resolve('node_modules/.cache/secret-my-number-' + port),
     server: {
       middlewareMode: true,
       hmr: { server },
