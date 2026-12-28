@@ -57,10 +57,12 @@ export function snapshot(
   key: string,
   online: Set<string>,
   pushKey: string | null,
+  inviteOrigin: string | null,
 ): Snapshot {
   const seat = seatOf(room, key);
   return {
     code: room.code,
+    inviteOrigin,
     seat,
     host: room.members.findIndex((m) => m.key === room.host),
     players: room.members.map((m) => ({ name: m.name, avatar: m.avatar, online: online.has(m.key) })),
