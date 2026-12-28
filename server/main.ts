@@ -7,6 +7,7 @@ import { resolve } from 'node:path';
 import { Server } from 'socket.io';
 import { z } from 'zod';
 import { codePattern, profile, symbols } from '../src/contracts';
+import { legalActions } from '../src/engine/game';
 import { Invalid, newCode, play, seatOf, snapshot, startMatch, type Room } from './rooms';
 import { openStore } from './store';
 import { notify, pushKey, subscribe } from './push';
@@ -19,6 +20,24 @@ if (labMode) {
   process.env.DATA_DIR = process.env.LAB_DATA_DIR || '.data/network-lab';
   delete process.env.DATABASE_URL;
 }
+function publicInviteOrigin() {
+  const value = process.env.PUBLIC_ORIGIN?.trim();
+  if (!value) return null;
+  const url = URL.canParse(value) ? new URL(value) : null;
+  if (
+    !url ||
+    !['http:', 'https:'].includes(url.protocol) ||
+    url.username ||
+    url.password ||
+    url.href !== url.origin + '/'
+  ) {
+    throw new Error(
+      'PUBLIC_ORIGIN должен быть HTTP(S)-адресом без пути, например http://203.0.113.10:3000.',
+    );
+  }
+  return url.origin;
+}
+const inviteOrigin = publicInviteOrigin();
 const store = await openStore();
 const port = Number(process.env.PORT || (labMode ? 3100 : 3000));
 class GameModule {}
@@ -136,7 +155,7 @@ function syncTimer(room: Room) {
         online(room.code).size &&
         !online(room.code).has(current.members[turn].key)
       ) {
-        const legal = snapshot(current, current.members[turn].key, new Set(), null).game!.legal;
+        const legal = legalActions(game, turn);
         play(current, turn, {
           matchId: game.id,
           handId: game.hand!.id,
@@ -155,7 +174,7 @@ function publish(room: Room) {
   const active = online(room.code);
   for (const s of peers(room.code))
     if (room.members.some((m) => m.key === s.data.key))
-      s.emit('state', snapshot(room, s.data.key, active, pushKey));
+      s.emit('state', snapshot(room, s.data.key, active, pushKey, inviteOrigin));
   syncTimer(room);
 }
 const expiry = setInterval(() => {
@@ -220,7 +239,7 @@ http.get('/api/rooms/:code', async (req, res) => {
     res.status(401).json({ error: 'Займите место в комнате.' });
     return;
   }
-  res.json(snapshot(room, key, online(room.code), pushKey));
+  res.json(snapshot(room, key, online(room.code), pushKey, inviteOrigin));
 });
 const labIdentity = labMode
   ? (await import('./lab')).installLab(

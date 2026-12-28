@@ -8,6 +8,7 @@ export const profile = z
 export type Profile = z.infer<typeof profile>;
 export type Snapshot = {
   code: string;
+  inviteOrigin: string | null;
   seat: number;
   host: number;
   players: (Profile & { online: boolean })[];

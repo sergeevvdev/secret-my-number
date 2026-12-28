@@ -14,6 +14,11 @@ export default defineConfig({
         command: 'npm run dev',
         url: baseURL + '/api/health',
         timeout: 60000,
-        env: { PORT: '3199', DATABASE_URL: '', DATA_DIR: join(tmpdir(), 'smn-browser-' + process.pid) },
+        env: {
+          PORT: '3199',
+          DATABASE_URL: '',
+          PUBLIC_ORIGIN: '',
+          DATA_DIR: join(tmpdir(), 'smn-browser-' + process.pid),
+        },
       },
 });

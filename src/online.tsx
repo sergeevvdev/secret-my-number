@@ -47,6 +47,7 @@ function Online() {
     lastRevision = useRef('');
   const game = room?.game;
   const lastRoom = localStorage.getItem('smn-room');
+  const inviteUrl = (room?.inviteOrigin ?? location.origin) + link(code);
 
   useEffect(() => {
     if (!code) return;
@@ -179,7 +180,7 @@ function Online() {
   }
   async function copyInvite() {
     try {
-      await navigator.clipboard.writeText(location.origin + link(code));
+      await navigator.clipboard.writeText(inviteUrl);
       setNotice('Ссылка скопирована');
     } catch {
       const el = document.querySelector<HTMLInputElement>('#invite-link');
@@ -365,7 +366,7 @@ function Online() {
                   Пригласить друзей
                 </label>
                 <div className="invite-line">
-                  <input id="invite-link" readOnly value={location.origin + link(code)} />
+                  <input id="invite-link" readOnly value={inviteUrl} />
                   <button aria-label="Скопировать ссылку" onClick={() => void copyInvite()}>
                     <Copy size={18} />
                   </button>

@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { devices, expect, test } from '@playwright/test';
 import type { BrowserContext, Page } from '@playwright/test';
 import type { Snapshot } from '../../src/contracts';
 
@@ -10,12 +10,20 @@ for (const count of [2, 3, 4]) {
     const names = ['Мира', 'Лёва', 'Соня', 'Ника'];
     try {
       for (let seat = 0; seat < count; seat++) {
-        const ctx = await browser.newContext({ baseURL });
+        const ctx = await browser.newContext({ ...(seat === 1 ? devices['iPhone 13'] : {}), baseURL });
         contexts.push(ctx);
         const page = await ctx.newPage();
         pages.push(page);
         page.on('dialog', (dialog) => dialog.accept());
-        await page.goto(seat === 1 ? pages[0].url() : '/');
+        if (seat === 1) {
+          const invite = await pages[0].getByLabel('Пригласить друзей').inputValue();
+          expect(new URL(invite).origin).toBe(
+            process.env.TEST_INVITE_ORIGIN || new URL(baseURL!).origin,
+          );
+          await page.goto(invite);
+        } else {
+          await page.goto('/');
+        }
         await page.getByLabel('Ваше имя').fill(names[seat]);
         if (seat >= 2) await page.getByLabel('Код приглашения').fill(pages[0].url().split('/').pop()!);
         await page.getByRole('button', { name: seat ? 'Занять место' : 'Создать комнату' }).click();
@@ -24,7 +32,7 @@ for (const count of [2, 3, 4]) {
       const host = pages[0],
         code = new URL(host.url()).pathname.split('/').pop()!;
       const inspect = async (page: Page): Promise<Snapshot> =>
-        (await page.request.get('/api/rooms/' + code)).json();
+        (await page.request.get(new URL('/api/rooms/' + code, page.url()).href)).json();
       await host.getByRole('button', { name: 'Начать партию' }).click();
       for (const [seat, page] of pages.entries()) {
         await expect(page.locator('.seat-own')).toContainText(names[seat]);
