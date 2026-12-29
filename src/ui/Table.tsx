@@ -11,7 +11,7 @@ import {
   Trophy,
 } from 'lucide-react';
 import { motion } from 'motion/react';
-import { useId, useState } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import type { Action, legalActions, tableView } from '../engine/game';
 import { avatars, format } from './labels';
 import { ChipFlights, ChipStack } from './Chips';
@@ -87,6 +87,7 @@ function PlayerSeat({
   duration,
   showCards,
   showBet,
+  paid,
   badge,
   reaction,
 }: {
@@ -96,13 +97,15 @@ function PlayerSeat({
   duration: number;
   showCards: boolean;
   showBet: boolean;
-  badge?: string;
+  paid: boolean;
+  badge?: ReactNode;
   reaction?: string;
 }) {
   return (
     <div
       className={`seat ${own ? 'seat-own' : ''} ${acting ? 'seat-acting' : ''} ${player.folded || player.out ? 'seat-folded' : ''}`}
       data-seat={player.seat}
+      data-paid={paid}
     >
       {player.playing &&
         (showCards ? (
@@ -117,10 +120,14 @@ function PlayerSeat({
               {reaction}
             </span>
           )}
+          {badge && (
+            <span className="seat-avatar" aria-hidden="true">
+              {badge}
+            </span>
+          )}
           <strong title={player.name}>
-            {badge && <span aria-hidden="true">{badge} </span>}
             {player.name}
-            {own && <span className="you"> · Вы</span>}
+            {own && <span className="you">Вы</span>}
           </strong>
           <small data-chip-anchor={`seat-${player.seat}`}>{format(player.stack)}</small>
         </span>
@@ -298,6 +305,7 @@ export function Table({
   reaction,
   reactionSeat,
   badges,
+  bankLabel = 'Всего',
 }: {
   game: TableView;
   view: number | null;
@@ -309,7 +317,8 @@ export function Table({
   restart?: () => void;
   reaction: string;
   reactionSeat?: number;
-  badges?: string[];
+  badges?: ReactNode[];
+  bankLabel?: string;
 }) {
   const [wager, setWager] = useState<number | null>(null);
   const players = game.players;
@@ -325,6 +334,7 @@ export function Table({
         : 0.26;
   const betting = game.phase === 'betting';
   const side = game.hand?.pots ?? [];
+  const paidSeats = new Set(side.flatMap((bank) => bank.awards.map(({ seat }) => seat)));
   const pot = game.hand?.pot ?? 0;
   const centerAmount = betting ? pot : side.reduce((total, bank) => total + bank.amount, 0);
   const send = (action: Action, to?: number) => {
@@ -372,6 +382,7 @@ export function Table({
                   duration={duration}
                   showCards={pass === null}
                   showBet={betting}
+                  paid={paidSeats.has(player.seat)}
                 />
               ))}
             </div>
@@ -383,7 +394,7 @@ export function Table({
               )}
               <span className="bank-anchor" data-chip-anchor="bank" aria-hidden="true" />
               <div className="bank-value">
-                <span>{betting ? 'Всего' : 'Разыграно'}</span>{' '}
+                <span>{betting ? bankLabel : 'Разыграно'}</span>{' '}
                 <b className="bank-amount">{format(centerAmount)}</b>
               </div>
               {!betting && side.length > 1 && (
@@ -403,6 +414,7 @@ export function Table({
                   duration={duration}
                   showCards={pass === null}
                   showBet={betting}
+                  paid={paidSeats.has(own.seat)}
                 />
               </div>
             )}
@@ -423,7 +435,7 @@ export function Table({
         <ChipFlights game={game} view={view} duration={duration} />
       </div>
       {game.phase === 'betting' ? (
-        <div className="controls">
+        <div className="controls" data-your-turn={turn === view && pass === null}>
           <div className="turn-line" aria-live="polite">
             <div>
               <strong>
@@ -469,13 +481,16 @@ export function Table({
                 <Flag size={16} />
                 Пас
               </button>
-              <button onClick={() => send(legal.actions.includes('check') ? 'check' : 'call')}>
+              <button
+                className="action-match"
+                onClick={() => send(legal.actions.includes('check') ? 'check' : 'call')}
+              >
                 <Check size={18} />
                 {legal.call ? `Колл ${format(legal.call)}` : 'Чек'}
               </button>
               {(legal.actions.includes('bet') || legal.actions.includes('raise')) && (
                 <button
-                  className="primary"
+                  className="primary action-raise"
                   onClick={() => setWager(wager === game.revision ? null : game.revision)}
                 >
                   <ChevronUp size={19} />

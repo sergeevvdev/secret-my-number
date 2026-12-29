@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { io, type Socket } from 'socket.io-client';
-import { Copy, DoorOpen, Users, Volume2, VolumeX } from 'lucide-react';
+import { Copy, DoorOpen, Volume2, VolumeX } from 'lucide-react';
 import { codePattern, symbols, type Snapshot } from './contracts';
 import type { Action } from './engine/game';
-import { avatars } from './ui/labels';
+import { guestAvatars, LobbyTable, PixelAvatar } from './ui/LobbyTable';
 import { Table } from './ui/Table';
 import { sound } from './ui/sound';
 import './style.css';
@@ -214,13 +214,13 @@ function Online() {
   const editing = stage === 'home' || stage === 'join',
     unavailable = !live || busy;
   return (
-    <div className="app">
+    <div className="app pixel-lounge" data-screen={game ? 'table' : stage}>
       <header className="topbar">
         <div className="shell top-inner">
           <h1 className="brand">Secret My Number</h1>
           {room && (
             <div className="top-actions">
-              <span className="local-tag">{room.code}</span>
+              {game && <span className="local-tag">{room.code}</span>}
               <button
                 className="icon-btn"
                 aria-label="Звук"
@@ -243,7 +243,11 @@ function Online() {
             {error}
           </p>
         )}
-        {notice && <p role="status">{notice}</p>}
+        {notice && (
+          <p className="invite-notice" role="status">
+            {notice}
+          </p>
+        )}
         {stage === 'loading' && (
           <section className="surface room-card">
             <h2>{error ? 'Не удалось открыть комнату' : 'Подключение к столу…'}</h2>
@@ -251,7 +255,10 @@ function Online() {
           </section>
         )}
         {editing && (
-          <section className="surface room-card">
+          <section className="room-card welcome">
+            <div className="welcome-deck" aria-hidden="true">
+              <span className="deck-card">?</span>
+            </div>
             <h2>{code ? 'За стол по приглашению' : 'Сыграть с друзьями'}</h2>
             <p>
               {code
@@ -276,15 +283,16 @@ function Online() {
                 />
               </label>
               <div className="avatar-choices" role="group" aria-label="Аватар">
-                {avatars.map((v, i) => (
+                {guestAvatars.map((label, i) => (
                   <button
                     type="button"
-                    key={v}
+                    className="avatar-choice"
+                    key={label}
                     aria-pressed={avatar === i}
-                    aria-label={'Аватар ' + v}
+                    aria-label={'Аватар ' + label}
                     onClick={() => setAvatar(i)}
                   >
-                    {v}
+                    <PixelAvatar index={i} />
                   </button>
                 ))}
               </div>
@@ -301,7 +309,6 @@ function Online() {
                 </label>
               )}
               <button className="primary full" disabled={busy || !name.trim()}>
-                <Users size={18} />
                 {code || invite.trim() ? 'Занять место' : 'Создать комнату'}
               </button>
             </form>
@@ -333,7 +340,10 @@ function Online() {
                     dispatch={play}
                     reaction={reaction?.symbol || ''}
                     reactionSeat={reaction?.seat}
-                    badges={room.players.map((m) => avatars[m.avatar])}
+                    badges={room.players.map((m, seat) => (
+                      <PixelAvatar key={seat} index={m.avatar} />
+                    ))}
+                    bankLabel="Банк"
                     restart={
                       game.phase === 'winner' && room.seat === room.host
                         ? () => void command('rematch')
@@ -342,7 +352,7 @@ function Online() {
                   />
                 </div>
                 {room.players.some((m) => !m.online) && (
-                  <p role="status">
+                  <p className="offline-seats" role="status">
                     Вне сети —{' '}
                     {room.players
                       .filter((m) => !m.online)
@@ -351,49 +361,36 @@ function Online() {
                     . Место и фишки сохранены.
                   </p>
                 )}
-                <div className="online-controls" aria-label="Реакции">
-                  {symbols.map((v) => (
-                    <button disabled={unavailable} key={v} onClick={() => void command('reaction', v)}>
+                <div className="online-controls" role="group" aria-label="Реакции">
+                  {symbols.map((v, i) => (
+                    <button
+                      aria-label={['Аплодисменты', 'Удивление', 'Раздумье', 'Огонь'][i]}
+                      disabled={unavailable}
+                      key={v}
+                      onClick={() => void command('reaction', v)}
+                    >
                       {v}
                     </button>
                   ))}
                 </div>
               </>
             ) : (
-              <section className="surface room-card">
-                <h2>Комната {code}</h2>
-                <label className="field" htmlFor="invite-link">
-                  Пригласить друзей
-                </label>
-                <div className="invite-line">
-                  <input id="invite-link" readOnly value={inviteUrl} />
-                  <button aria-label="Скопировать ссылку" onClick={() => void copyInvite()}>
-                    <Copy size={18} />
-                  </button>
+              <section className="room-card lobby">
+                <h2>За столом</h2>
+                <div className="lobby-scene">
+                  <div className="lobby-felt" aria-hidden="true">
+                    <span className="deck-card">?</span>
+                  </div>
+                  <LobbyTable
+                    room={room}
+                    disabled={unavailable}
+                    remove={(seat) => void command('remove-offline', seat)}
+                  />
                 </div>
-                <ul className="guest-list">
-                  {room.players.map((m, i) => (
-                    <li key={i}>
-                      <span>{avatars[m.avatar]}</span>
-                      <strong>
-                        {m.name}
-                        {i === room.seat ? ' · Вы' : ''}
-                      </strong>
-                      <small>
-                        {i === room.host ? 'Хозяин · ' : ''}
-                        {m.online ? 'За столом' : 'Вне сети'}
-                      </small>
-                      {!m.online && room.host === room.seat && (
-                        <button
-                          aria-label={'Освободить место ' + m.name}
-                          onClick={() => void command('remove-offline', i)}
-                        >
-                          Освободить
-                        </button>
-                      )}
-                    </li>
-                  ))}
-                </ul>
+                <div className="room-invite">
+                  <span>Код комнаты</span>
+                  <strong className="room-code">{room.code}</strong>
+                </div>
                 {room.seat === room.host ? (
                   <button
                     className="primary full"
@@ -408,6 +405,16 @@ function Online() {
                   <p>Партию начнёт хозяин комнаты.</p>
                 )}
                 {room.players.length < 2 && <p>Для старта нужен ещё один игрок.</p>}
+                <div className="invite-line">
+                  <input id="invite-link" aria-label="Пригласить друзей" readOnly value={inviteUrl} />
+                  <button
+                    className="invite-copy"
+                    aria-label="Скопировать ссылку"
+                    onClick={() => void copyInvite()}
+                  >
+                    <Copy size={16} aria-hidden="true" /> Пригласить
+                  </button>
+                </div>
               </section>
             )}
             <div className="online-options">

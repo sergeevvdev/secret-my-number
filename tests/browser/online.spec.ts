@@ -28,6 +28,12 @@ for (const count of [2, 3, 4]) {
         if (seat >= 2) await page.getByLabel('Код приглашения').fill(pages[0].url().split('/').pop()!);
         await page.getByRole('button', { name: seat ? 'Занять место' : 'Создать комнату' }).click();
         await expect(page.getByLabel('Пригласить друзей')).toBeVisible();
+        await expect(page.locator('.room-code')).toHaveText(
+          new URL(page.url()).pathname.split('/').pop()!,
+        );
+        await expect(page.locator('.lobby-seat[data-position="0"] .lobby-name')).toHaveText(
+          names[seat],
+        );
       }
       const host = pages[0],
         code = new URL(host.url()).pathname.split('/').pop()!;
@@ -43,6 +49,10 @@ for (const count of [2, 3, 4]) {
         expect(JSON.stringify(state)).not.toMatch(
           /"(seed|config|deck|discard|entries|history|accepted|key|card)"\s*:/,
         );
+      }
+      if (count === 4) {
+        await pages[1].setViewportSize({ width: 320, height: 720 });
+        expect(await pages[1].evaluate(() => document.documentElement.scrollWidth)).toBe(320);
       }
       const initial = (await inspect(host)).game!;
       const actor = pages[initial.hand!.turn!];

@@ -344,6 +344,9 @@ textarea {
 .you {
   color: #f5d496;
 }
+.you::before {
+  content: ' · ';
+}
 .seat-acting .seat-info small {
   background: var(--accent);
 }
