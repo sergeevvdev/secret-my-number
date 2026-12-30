@@ -186,17 +186,26 @@ it('изолирует лабораторию и ускоряет только �
     });
   const { code, tickets } = await (await admin('/api/lab', { count: 2 })).json();
   const sockets = [await connect(code, '', tickets[0]), await connect(code, '', tickets[1])];
-  const snapshot = (s: Socket) => new Promise<Snapshot>((resolve) => s.once('state', resolve));
-  const starting = snapshot(sockets[0]);
+  function snapshot(s: Socket, matches: (state: Snapshot) => boolean) {
+    return new Promise<Snapshot>((resolve) => {
+      function receive(state: Snapshot) {
+        if (!matches(state)) return;
+        s.off('state', receive);
+        resolve(state);
+      }
+      s.on('state', receive);
+    });
+  }
+  const starting = snapshot(sockets[0], (state) => state.game !== null);
   expect((await send(sockets[0], 'start')).ok).toBe(true);
   const started = await starting;
   expect(started.game!.players[0].rank).toBeNull();
   const turn = started.game!.hand!.turn!;
   const remaining = sockets[1 - turn];
-  const disconnected = snapshot(remaining);
+  const disconnected = snapshot(remaining, (state) => !state.players[turn].online);
   sockets[turn].disconnect();
   expect((await disconnected).players[turn].online).toBe(false);
-  const after = snapshot(remaining);
+  const after = snapshot(remaining, (state) => state.game?.revision === started.game!.revision + 1);
   expect((await admin('/api/lab/' + code + '/advance', {})).ok).toBe(true);
   expect((await after).game!.revision).toBe(started.game!.revision + 1);
 }, 30000);
