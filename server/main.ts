@@ -6,7 +6,13 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
 import { Server } from 'socket.io';
 import { z } from 'zod';
-import { codePattern, profile, symbols } from '../src/contracts';
+import {
+  codePattern,
+  developerPlayerHeader,
+  developerPlayers,
+  profile,
+  symbols,
+} from '../src/contracts';
 import { legalActions } from '../src/engine/game';
 import { advanceMatch, Invalid, newCode, play, seatOf, snapshot, startMatch, type Room } from './rooms';
 import { openStore } from './store';
@@ -37,7 +43,7 @@ function publicInviteOrigin() {
   }
   return url.origin;
 }
-const inviteOrigin = publicInviteOrigin();
+const inviteOrigin = labMode ? null : publicInviteOrigin();
 const store = await openStore();
 const portOption = process.argv.find((arg) => arg.startsWith('--port='))?.slice('--port='.length);
 const port = Number(process.env.PORT || portOption || (labMode ? 3100 : 3000));
@@ -78,11 +84,13 @@ function limit(key: string, max: number, period: number) {
   }
   if (++bucket.count > max) throw new Invalid('Слишком часто. Попробуйте чуть позже.');
 }
-function identity(cookie: string | undefined, res?: Response) {
-  let secret = cookie?.match(/(?:^|; *)smn_guest=([\w-]{43})(?:;|$)/)?.[1];
+function identity(cookie: string | undefined, res?: Response, player?: unknown) {
+  const slot = labMode && developerPlayers.find((value) => value === player);
+  const cookieName = slot ? `smn_dev_guest_${slot}` : 'smn_guest';
+  let secret = cookie?.match(new RegExp(`(?:^|; *)${cookieName}=([\\w-]{43})(?:;|$)`))?.[1];
   if (!secret && res) {
     secret = randomBytes(32).toString('base64url');
-    res.cookie('smn_guest', secret, {
+    res.cookie(cookieName, secret, {
       httpOnly: true,
       sameSite: 'strict',
       secure: process.env.COOKIE_SECURE === 'true',
@@ -228,7 +236,7 @@ http.get('/api/health', async (_req, res) => {
 http.post('/api/rooms', async (req, res) => {
   limit('create/' + req.socket.remoteAddress, 25, 60000);
   const guest = profile.parse(req.body),
-    key = identity(req.headers.cookie, res),
+    key = identity(req.headers.cookie, res, req.get(developerPlayerHeader)),
     code = newCode();
   await serial(code, async () => {
     if (await store.read(code)) throw new Invalid('Попробуйте создать комнату ещё раз.');
@@ -240,7 +248,7 @@ http.post('/api/rooms/:code/join', async (req, res) => {
   limit('join/' + req.socket.remoteAddress, 60, 60000);
   const code = String(req.params.code),
     guest = profile.parse(req.body),
-    key = identity(req.headers.cookie, res);
+    key = identity(req.headers.cookie, res, req.get(developerPlayerHeader));
   await serial(code, async () => {
     const room = await read(code);
     if (!room.members.some((m) => m.key === key)) {
@@ -257,7 +265,7 @@ http.post('/api/rooms/:code/join', async (req, res) => {
 http.get('/api/rooms/:code', async (req, res) => {
   limit('read/' + req.socket.remoteAddress, 240, 60000);
   const room = await read(String(req.params.code)),
-    key = identity(req.headers.cookie);
+    key = identity(req.headers.cookie, undefined, req.get(developerPlayerHeader));
   if (!room.members.some((m) => m.key === key)) {
     res.status(401).json({ error: 'Займите место в комнате.' });
     return;
@@ -288,7 +296,9 @@ io.use(async (s, next) => {
     limit('connect/' + s.handshake.address, 240, 60000);
     const code = z.string().regex(codePattern).parse(s.handshake.auth.code);
     const room = await read(code),
-      key = labIdentity?.(room, s.handshake.auth) || identity(s.request.headers.cookie);
+      key =
+        labIdentity?.(room, s.handshake.auth) ||
+        identity(s.request.headers.cookie, undefined, s.handshake.auth.devPlayer);
     seatOf(room, key);
     Object.assign(s.data, { code, key });
     next();
@@ -421,6 +431,7 @@ http.use((err: unknown, _req: Request, res: Response, next: NextFunction) => {
     .status(err instanceof Invalid || err instanceof z.ZodError ? 400 : 500)
     .json({ error: reason(err) });
 });
+if (!labMode) http.use('/developer', (_req, res) => res.sendStatus(404));
 if (process.argv.includes('--dev')) {
   const { createServer } = await import('vite');
   const vite = await createServer({
@@ -442,3 +453,4 @@ if (process.argv.includes('--dev')) {
 }
 await app.listen(port, labMode ? '127.0.0.1' : '0.0.0.0');
 console.log('Secret My Number · http://localhost:' + port);
+if (labMode) console.log('Режим разработчика · http://127.0.0.1:' + port + '/developer');

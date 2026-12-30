@@ -12,6 +12,7 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "start": "npm run build && tsx server/main.ts --port=4332",
+    "dev:game": "tsx server/main.ts --dev --lab",
     "dev:network": "tsx server/main.ts --dev --lab"
   },
   "dependencies": {

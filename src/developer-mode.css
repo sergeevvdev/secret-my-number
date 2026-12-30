@@ -1,0 +1,55 @@
+.developer-mode {
+  min-height: 100dvh;
+  padding: clamp(8px, 2vw, 20px);
+}
+
+.developer-toolbar {
+  display: grid;
+  gap: 12px;
+  max-width: 1112px;
+  margin: 0 auto 12px;
+  padding: clamp(12px, 2vw, 20px);
+}
+
+.developer-actions,
+.developer-actions label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.developer-actions select {
+  width: auto;
+}
+
+.developer-actions a {
+  color: var(--accent);
+}
+
+.developer-preview {
+  max-width: 1112px;
+  margin-inline: auto;
+}
+
+.developer-preview[data-phone='true'] {
+  max-width: 390px;
+}
+
+.developer-preview iframe,
+.developer-offline {
+  display: block;
+  width: 100%;
+  min-height: max(540px, calc(100dvh - 280px));
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--night);
+}
+
+.developer-preview iframe {
+  color-scheme: dark;
+}
+
+.developer-offline {
+  padding: 18px;
+}

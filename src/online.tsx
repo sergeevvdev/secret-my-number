@@ -2,8 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { io, type Socket } from 'socket.io-client';
 import { Copy, DoorOpen, Volume2, VolumeX } from 'lucide-react';
-import { codePattern, symbols, type Snapshot } from './contracts';
+import { codePattern, developerPlayers, symbols, type Snapshot } from './contracts';
 import type { Action } from './engine/game';
+import { errorText, request } from './online-api';
 import { guestAvatars, GuestPortrait, LobbyTable } from './ui/LobbyTable';
 import { Table } from './ui/Table';
 import { sound } from './ui/sound';
@@ -12,25 +13,15 @@ import './online.css';
 
 const code = location.pathname.match(/^\/r\/([^/]+)\/?$/)?.[1]?.toUpperCase() || '';
 const link = (v: string) => '/r/' + encodeURIComponent(v);
+const devPlayer = import.meta.env.DEV
+  ? developerPlayers.find((slot) => slot === new URLSearchParams(location.search).get('devPlayer'))
+  : undefined;
+const pageUrl = (path: string) => (devPlayer ? `${path}?devPlayer=${devPlayer}` : path);
+const storage = (key: string) => (devPlayer ? `smn-dev-${devPlayer}-${key}` : `smn-${key}`);
 type Ack = { ok: boolean; error?: string };
-async function request(path: string, body?: unknown) {
-  const res = await fetch(path, {
-    method: body === undefined ? 'GET' : 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-    cache: 'no-store',
-  }).catch(() => {
-    throw new Error('Нет связи с сервером. Проверьте подключение и повторите.');
-  });
-  const data = await res.json();
-  if (!res.ok)
-    throw Object.assign(new Error(data.error || 'Не удалось подключиться.'), { status: res.status });
-  return data;
-}
-const errorText = (e: unknown) => (e instanceof Error ? e.message : 'Не удалось связаться с сервером.');
 function Online() {
-  const [name, setName] = useState(localStorage.getItem('smn-name') || '');
-  const [avatar, setAvatar] = useState(Number(localStorage.getItem('smn-avatar')) || 0);
+  const [name, setName] = useState(localStorage.getItem(storage('name')) || '');
+  const [avatar, setAvatar] = useState(Number(localStorage.getItem(storage('avatar'))) || 0);
   const [invite, setInvite] = useState('');
   const [stage, setStage] = useState<'home' | 'join' | 'loading' | 'room'>(code ? 'loading' : 'home');
   const [room, setRoom] = useState<Snapshot | null>(null);
@@ -39,14 +30,14 @@ function Online() {
   const [error, setError] = useState(''),
     [notice, setNotice] = useState('');
   const [reaction, setReaction] = useState<{ seat: number; symbol: string } | null>(null);
-  const [audible, setAudible] = useState(localStorage.getItem('smn-sound') === 'on');
-  const [volume, setVolume] = useState(Number(localStorage.getItem('smn-volume') ?? 40));
+  const [audible, setAudible] = useState(localStorage.getItem(storage('sound')) === 'on');
+  const [volume, setVolume] = useState(Number(localStorage.getItem(storage('volume')) ?? 40));
   const [retry, setRetry] = useState(0);
   const socket = useRef<Socket | null>(null),
     pending = useRef(false),
     lastRevision = useRef('');
   const game = room?.game;
-  const lastRoom = localStorage.getItem('smn-room');
+  const lastRoom = localStorage.getItem(storage('room'));
   const inviteUrl = (room?.inviteOrigin ?? location.origin) + link(code);
 
   useEffect(() => {
@@ -54,7 +45,7 @@ function Online() {
     let cancelled = false;
     const s = io({
       autoConnect: false,
-      auth: { code },
+      auth: { code, devPlayer },
       transports: ['websocket'],
       reconnectionDelayMax: 5000,
     });
@@ -66,7 +57,7 @@ function Online() {
       setStage('room');
       setLive(true);
       setError('');
-      localStorage.setItem('smn-room', code);
+      localStorage.setItem(storage('room'), code);
     });
     s.on('disconnect', () => setLive(false));
     s.on('connect_error', (e) => {
@@ -76,10 +67,10 @@ function Online() {
     s.on('reaction', setReaction);
     s.on('left', () => {
       s.disconnect();
-      location.assign('/');
+      location.assign(pageUrl('/'));
     });
     document.addEventListener('visibilitychange', visibility);
-    request('/api/rooms/' + encodeURIComponent(code))
+    request('/api/rooms/' + encodeURIComponent(code), undefined, devPlayer)
       .then((state: Snapshot) => {
         if (cancelled) return;
         setRoom(state);
@@ -130,13 +121,14 @@ function Online() {
     try {
       const target = code || invite.trim().toUpperCase();
       if (!create && !codePattern.test(target)) throw new Error('Введите код из 8 символов.');
-      const data = await request(create ? '/api/rooms' : '/api/rooms/' + target + '/join', {
-        name: name.trim(),
-        avatar,
-      });
-      localStorage.setItem('smn-name', name.trim());
-      localStorage.setItem('smn-avatar', String(avatar));
-      location.assign(link(data.code));
+      const data = await request(
+        create ? '/api/rooms' : '/api/rooms/' + target + '/join',
+        { name: name.trim(), avatar },
+        devPlayer,
+      );
+      localStorage.setItem(storage('name'), name.trim());
+      localStorage.setItem(storage('avatar'), String(avatar));
+      location.assign(pageUrl(link(data.code)));
     } catch (e) {
       setError(errorText(e));
     } finally {
@@ -228,7 +220,7 @@ function Online() {
                 aria-label="Звук"
                 aria-pressed={audible}
                 onClick={() => {
-                  localStorage.setItem('smn-sound', audible ? 'off' : 'on');
+                  localStorage.setItem(storage('sound'), audible ? 'off' : 'on');
                   setAudible(!audible);
                   if (!audible) sound(volume, false);
                 }}
@@ -253,7 +245,8 @@ function Online() {
         {stage === 'loading' && (
           <section className="surface room-card">
             <h2>{error ? 'Не удалось открыть комнату' : 'Подключение к столу…'}</h2>
-            <button onClick={() => setRetry((n) => n + 1)}>Повторить</button> <a href="/">На главную</a>
+            <button onClick={() => setRetry((n) => n + 1)}>Повторить</button>{' '}
+            <a href={pageUrl('/')}>На главную</a>
           </section>
         )}
         {editing && (
@@ -314,7 +307,7 @@ function Online() {
                 {code || invite.trim() ? 'Занять место' : 'Создать комнату'}
               </button>
             </form>
-            {!code && lastRoom && <a href={link(lastRoom)}>Вернуться за свой стол</a>}
+            {!code && lastRoom && <a href={pageUrl(link(lastRoom))}>Вернуться за свой стол</a>}
           </section>
         )}
         {room && stage === 'room' && (
@@ -430,7 +423,7 @@ function Online() {
                     value={volume}
                     onChange={(e) => {
                       setVolume(+e.target.value);
-                      localStorage.setItem('smn-volume', e.target.value);
+                      localStorage.setItem(storage('volume'), e.target.value);
                     }}
                   />
                 </label>
@@ -460,7 +453,7 @@ function Online() {
                 disabled={unavailable}
                 onClick={() => {
                   if (!game || confirm('Выйти из-за стола? Место в партии сохранится.')) {
-                    if (!game) localStorage.removeItem('smn-room');
+                    if (!game) localStorage.removeItem(storage('room'));
                     void command('leave');
                   }
                 }}

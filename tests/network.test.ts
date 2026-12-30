@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { io, type Socket } from 'socket.io-client';
-import type { Snapshot } from '../src/contracts';
+import { developerPlayerHeader, type DeveloperPlayer, type Snapshot } from '../src/contracts';
 
 let api: ChildProcess, origin: string, dir: string;
 const clients: Socket[] = [];
@@ -56,16 +56,17 @@ afterAll(async () => {
   await stop();
   if (dir) await rm(dir, { recursive: true, force: true });
 });
-async function post(path: string, body: unknown, cookie = '') {
+async function post(path: string, body: unknown, cookie = '', devPlayer?: DeveloperPlayer) {
+  const headers = { Origin: origin, Cookie: cookie, 'Content-Type': 'application/json' };
   return fetch(origin + path, {
     method: 'POST',
-    headers: { Origin: origin, Cookie: cookie, 'Content-Type': 'application/json' },
+    headers: devPlayer ? { ...headers, [developerPlayerHeader]: devPlayer } : headers,
     body: JSON.stringify(body),
   });
 }
-async function connect(code: string, cookie: string, ticket?: string) {
+async function connect(code: string, cookie: string, ticket?: string, devPlayer?: DeveloperPlayer) {
   const s = io(origin, {
-    auth: { code, ticket },
+    auth: { code, ticket, devPlayer },
     autoConnect: false,
     transports: ['websocket'],
     extraHeaders: { Cookie: cookie, Origin: origin },
@@ -171,6 +172,7 @@ it('передаёт лобби и удерживает ход, когда вс�
 
 it('изолирует лабораторию и ускоряет только таймер выбранной тестовой комнаты', async () => {
   expect((await post('/api/lab', { count: 2 })).status).toBe(404);
+  expect((await fetch(origin + '/developer')).status).toBe(404);
   await stop();
   await launch(true);
   expect((await post('/api/lab', { count: 2 })).status).toBe(403);
@@ -208,4 +210,33 @@ it('изолирует лабораторию и ускоряет только �
   const after = snapshot(remaining, (state) => state.game?.revision === started.game!.revision + 1);
   expect((await admin('/api/lab/' + code + '/advance', {})).ok).toBe(true);
   expect((await after).game!.revision).toBe(started.game!.revision + 1);
+}, 30000);
+
+it('различает сеансы разработчика в одном браузере по HTTP и WebSocket', async () => {
+  await stop();
+  await launch(true);
+  const created = await post('/api/rooms', { name: 'Мира', avatar: 0 }, '', '1');
+  expect(created.status).toBe(201);
+  const { code } = await created.json();
+  const first = created.headers.get('set-cookie')!.split(';')[0];
+  const joined = await post(`/api/rooms/${code}/join`, { name: 'Лёва', avatar: 1 }, first, '2');
+  expect(joined.ok).toBe(true);
+  const cookie = first + '; ' + joined.headers.get('set-cookie')!.split(';')[0];
+  const room = (player?: DeveloperPlayer) =>
+    fetch(origin + '/api/rooms/' + code, {
+      headers: player ? { Cookie: cookie, [developerPlayerHeader]: player } : { Cookie: cookie },
+    });
+  expect((await room()).status).toBe(401);
+  expect((await room('3')).status).toBe(401);
+
+  const host = await connect(code, cookie, undefined, '1');
+  const guest = await connect(code, cookie, undefined, '2');
+  expect((await send(guest, 'start')).ok).toBe(false);
+  expect((await send(host, 'start')).ok).toBe(true);
+  for (const [seat, slot] of (['1', '2'] as const).entries()) {
+    const snapshot: Snapshot = await (await room(slot)).json();
+    expect(snapshot.seat).toBe(seat);
+    expect(snapshot.game!.players[seat].rank).toBeNull();
+    expect(snapshot.game!.players[1 - seat].rank).not.toBeNull();
+  }
 }, 30000);
