@@ -5,8 +5,26 @@ export const developerPlayers = ['1', '2', '3', '4'] as const;
 export type DeveloperPlayer = (typeof developerPlayers)[number];
 export const developerPlayerHeader = 'X-SMN-Dev-Player';
 export const symbols = ['👏', '😮', '🤔', '🔥'] as const;
+export type ReactionSymbol = (typeof symbols)[number];
+export const guestAvatars = [
+  'Лиса',
+  'Лягушка',
+  'Кот',
+  'Медведь',
+  'Ворон',
+  'Волк',
+  'Аксолотль',
+  'Сова',
+] as const;
 export const profile = z
-  .object({ name: z.string().trim().min(1).max(36), avatar: z.number().int().min(0).max(3) })
+  .object({
+    name: z.string().trim().min(1).max(36),
+    avatar: z
+      .number()
+      .int()
+      .min(0)
+      .max(guestAvatars.length - 1),
+  })
   .strict();
 export type Profile = z.infer<typeof profile>;
 export type Snapshot = {

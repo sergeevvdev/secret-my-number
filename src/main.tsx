@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Bug, CircleHelp, Coins, Volume2, VolumeX } from 'lucide-react';
+import { symbols, type ReactionSymbol } from './contracts';
 import { defaultConfig } from './engine/config';
 import type { Config } from './engine/config';
 import { tableView } from './engine/game';
@@ -10,6 +11,7 @@ import type { Session } from './engine/scenarios';
 import { Developer } from './ui/Developer';
 import { actionLabels, avatars, format } from './ui/labels';
 import { PlayerScreens } from './ui/PlayerScreens';
+import { ReactionKey } from './ui/ReactionKey';
 import { Settings } from './ui/Settings';
 import { Table } from './ui/Table';
 import type { Effects } from './ui/Table';
@@ -36,7 +38,7 @@ function TableExtras({
   reactions,
 }: {
   activity: ReturnType<typeof activityView>;
-  react: (value: string) => void;
+  react: (value: ReactionSymbol) => void;
   reactions: boolean;
 }) {
   return (
@@ -77,13 +79,9 @@ function TableExtras({
       {reactions && (
         <div className="reactions" role="group" aria-label="Реакции">
           <div className="reaction-buttons">
-            {['👏', '😮', '🤔', '🔥'].map((emoji, index) => (
-              <button
-                key={emoji}
-                aria-label={['Аплодисменты', 'Удивление', 'Раздумье', 'Огонь'][index]}
-                onClick={() => react(emoji)}
-              >
-                {emoji}
+            {symbols.map((symbol) => (
+              <button key={symbol} onClick={() => react(symbol)}>
+                <ReactionKey symbol={symbol} />
               </button>
             ))}
           </div>
@@ -110,7 +108,7 @@ function App() {
   const [testMode, setTestMode] = useState(false);
   const [screens, setScreens] = useState(false);
   const [mock, setMock] = useState<'' | 'loading' | 'error' | 'waiting'>('');
-  const [reaction, setReaction] = useState('');
+  const [reaction, setReaction] = useState<{ symbol: ReactionSymbol; receivedAt: number } | null>(null);
   const [effects, setEffects] = useState<Effects>(() => ({
     sound: false,
     volume: 45,
@@ -120,6 +118,9 @@ function App() {
   }));
   const trigger = useRef<HTMLElement | null>(null);
   const { game } = session;
+  const reactionGraphic = reaction && (
+    <ReactionKey symbol={reaction.symbol} key={reaction.receivedAt} burst />
+  );
   useEffect(() => {
     const preference = matchMedia('(prefers-reduced-motion: reduce)');
     const adapt = () => {
@@ -164,7 +165,7 @@ function App() {
   }, [panel]);
   useEffect(() => {
     if (!reaction) return;
-    const timer = window.setTimeout(() => setReaction(''), 1200);
+    const timer = window.setTimeout(() => setReaction(null), 1200);
     return () => window.clearTimeout(timer);
   }, [reaction]);
 
@@ -237,7 +238,7 @@ function App() {
               effects={effects}
               dispatch={dispatch}
               restart={() => show('new')}
-              reaction={reaction}
+              reaction={reactionGraphic}
               close={() => {
                 setScreens(false);
                 setView(perspective(game));
@@ -252,7 +253,7 @@ function App() {
               dispatch={(action, to) => dispatch(view, action, to)}
               advance={() => dispatch(view, 'next')}
               restart={() => show('new')}
-              reaction={reaction}
+              reaction={reactionGraphic}
               acceptPass={() => {
                 setView(game.hand?.turn ?? perspective(game));
                 setPass(null);
@@ -263,7 +264,7 @@ function App() {
             activity={activityView(session)}
             reactions={effects.reactions}
             react={(value) => {
-              setReaction(value);
+              setReaction({ symbol: value, receivedAt: performance.now() });
               if (effects.sound) sound(effects.volume, false);
             }}
           />

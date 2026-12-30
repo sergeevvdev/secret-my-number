@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { tableView } from '../engine/game';
 import type { Action, Game } from '../engine/game';
 import { Table } from './Table';
@@ -17,7 +17,7 @@ export function PlayerScreens({
   dispatch: (seat: number, action: Action, to?: number) => void;
   restart: () => void;
   close: () => void;
-  reaction: string;
+  reaction: ReactNode;
 }) {
   const turn = game.hand?.turn ?? null;
   const [selected, setSelected] = useState(turn ?? 0);

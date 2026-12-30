@@ -747,6 +747,9 @@ textarea {
   font-size: 0.78rem;
   font-weight: 700;
 }
+.table-actions {
+  display: contents;
+}
 .table-footer {
   display: flex;
   justify-content: end;

@@ -1,7 +1,5 @@
 import type { Snapshot } from '../contracts';
 
-export const guestAvatars = ['Лиса', 'Лягушка', 'Кот', 'Медведь'];
-
 export function GuestPortrait({ index }: { index: number }) {
   return <span className="guest-portrait" data-avatar={index} aria-hidden="true" />;
 }

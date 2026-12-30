@@ -2,10 +2,18 @@ import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { io, type Socket } from 'socket.io-client';
 import { Copy, DoorOpen, Volume2, VolumeX } from 'lucide-react';
-import { codePattern, developerPlayers, symbols, type Snapshot } from './contracts';
+import {
+  codePattern,
+  developerPlayers,
+  guestAvatars,
+  symbols,
+  type ReactionSymbol,
+  type Snapshot,
+} from './contracts';
 import type { Action } from './engine/game';
 import { errorText, request } from './online-api';
-import { guestAvatars, GuestPortrait, LobbyTable } from './ui/LobbyTable';
+import { GuestPortrait, LobbyTable } from './ui/LobbyTable';
+import { ReactionKey } from './ui/ReactionKey';
 import { Table } from './ui/Table';
 import { sound } from './ui/sound';
 import './style.css';
@@ -21,7 +29,11 @@ const storage = (key: string) => (devPlayer ? `smn-dev-${devPlayer}-${key}` : `s
 type Ack = { ok: boolean; error?: string };
 function Online() {
   const [name, setName] = useState(localStorage.getItem(storage('name')) || '');
-  const [avatar, setAvatar] = useState(Number(localStorage.getItem(storage('avatar'))) || 0);
+  const [avatar, setAvatar] = useState(() => {
+    const saved = Number(localStorage.getItem(storage('avatar')));
+    return guestAvatars[saved] ? saved : 0;
+  });
+  const [avatarSelection, setAvatarSelection] = useState(0);
   const [invite, setInvite] = useState('');
   const [stage, setStage] = useState<'home' | 'join' | 'loading' | 'room'>(code ? 'loading' : 'home');
   const [room, setRoom] = useState<Snapshot | null>(null);
@@ -29,7 +41,11 @@ function Online() {
     [busy, setBusy] = useState(false);
   const [error, setError] = useState(''),
     [notice, setNotice] = useState('');
-  const [reaction, setReaction] = useState<{ seat: number; symbol: string } | null>(null);
+  const [reaction, setReaction] = useState<{
+    seat: number;
+    symbol: ReactionSymbol;
+    receivedAt: number;
+  } | null>(null);
   const [audible, setAudible] = useState(localStorage.getItem(storage('sound')) === 'on');
   const [volume, setVolume] = useState(Number(localStorage.getItem(storage('volume')) ?? 40));
   const [retry, setRetry] = useState(0);
@@ -64,7 +80,9 @@ function Online() {
       setLive(false);
       setError(errorText(e));
     });
-    s.on('reaction', setReaction);
+    s.on('reaction', (event: { seat: number; symbol: ReactionSymbol }) => {
+      setReaction({ ...event, receivedAt: performance.now() });
+    });
     s.on('left', () => {
       s.disconnect();
       location.assign(pageUrl('/'));
@@ -285,9 +303,13 @@ function Online() {
                     key={label}
                     aria-pressed={avatar === i}
                     aria-label={'Аватар ' + label}
-                    onClick={() => setAvatar(i)}
+                    data-preview={avatar === i && avatarSelection > 0}
+                    onClick={() => {
+                      setAvatar(i);
+                      setAvatarSelection((selection) => selection + 1);
+                    }}
                   >
-                    <GuestPortrait index={i} />
+                    <GuestPortrait index={i} key={avatar === i ? avatarSelection : 0} />
                   </button>
                 ))}
               </div>
@@ -334,7 +356,11 @@ function Online() {
                       reactions: true,
                     }}
                     dispatch={play}
-                    reaction={reaction?.symbol || ''}
+                    reaction={
+                      reaction && (
+                        <ReactionKey key={reaction.receivedAt} symbol={reaction.symbol} burst />
+                      )
+                    }
                     reactionSeat={reaction?.seat}
                     badges={room.players.map((m, seat) => (
                       <GuestPortrait key={seat} index={m.avatar} />
@@ -343,6 +369,19 @@ function Online() {
                       game.phase === 'winner' && room.seat === room.host
                         ? () => void command('rematch')
                         : undefined
+                    }
+                    extras={
+                      <div className="online-controls reaction-keys" role="group" aria-label="Реакции">
+                        {symbols.map((symbol) => (
+                          <button
+                            disabled={unavailable}
+                            key={symbol}
+                            onClick={() => void command('reaction', symbol)}
+                          >
+                            <ReactionKey symbol={symbol} />
+                          </button>
+                        ))}
+                      </div>
                     }
                   />
                 </div>
@@ -356,18 +395,6 @@ function Online() {
                     . Место и фишки сохранены.
                   </p>
                 )}
-                <div className="online-controls" role="group" aria-label="Реакции">
-                  {symbols.map((v, i) => (
-                    <button
-                      aria-label={['Аплодисменты', 'Удивление', 'Раздумье', 'Огонь'][i]}
-                      disabled={unavailable}
-                      key={v}
-                      onClick={() => void command('reaction', v)}
-                    >
-                      {v}
-                    </button>
-                  ))}
-                </div>
               </>
             ) : (
               <section className="room-card lobby">

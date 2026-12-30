@@ -24,10 +24,10 @@ export function ChipStack({ amount }: { amount: number }) {
   );
 }
 
-function chipMovements(before: TableView, after: TableView): Flight[] {
+function chipMovements(before: TableView | null, after: TableView): Flight[] {
   const flights: Flight[] = [];
   if (!after.hand) return flights;
-  if (before.hand?.id !== after.hand.id) {
+  if (before?.hand?.id !== after.hand.id) {
     if (after.phase === 'betting') {
       for (const player of after.players) {
         if (player.ante) {
@@ -44,7 +44,7 @@ function chipMovements(before: TableView, after: TableView): Flight[] {
     }
     return flights;
   }
-  if (before.phase !== 'betting') return flights;
+  if (before?.phase !== 'betting') return flights;
   for (const player of after.players) {
     const added = player.bet - (before.players[player.seat]?.bet ?? 0);
     if (added > 0) {
@@ -113,7 +113,7 @@ function chipMovements(before: TableView, after: TableView): Flight[] {
   return flights;
 }
 
-function launchFlight(layer: HTMLDivElement, flight: Flight, speed: number) {
+function launchFlight(layer: HTMLDivElement, flight: Flight, speed: number, isometric: boolean) {
   const arena = layer.parentElement;
   const from = arena?.querySelector(`[data-chip-anchor="${flight.from}"]`)?.getBoundingClientRect();
   const to = arena?.querySelector(`[data-chip-anchor="${flight.to}"]`)?.getBoundingClientRect();
@@ -123,9 +123,13 @@ function launchFlight(layer: HTMLDivElement, flight: Flight, speed: number) {
   const y = from.top + from.height / 2 - bounds.top;
   const dx = to.left + to.width / 2 - bounds.left - x;
   const dy = to.top + to.height / 2 - bounds.top - y;
-  const lift = Math.min(42, Math.max(12, Math.hypot(dx, dy) * 0.18));
+  const distance = Math.hypot(dx, dy);
+  const lift = isometric
+    ? Math.min(105, Math.max(28, distance * 0.3))
+    : Math.min(42, Math.max(12, distance * 0.18));
   const drops = Math.min(3, flight.amount);
-  const label = flight.kind === 'award' || flight.kind === 'return';
+  const label =
+    flight.kind === 'award' || flight.kind === 'return' || (isometric && flight.kind === 'wager');
 
   for (let index = 0; index < drops; index++) {
     const token = document.createElement('span');
@@ -146,7 +150,7 @@ function launchFlight(layer: HTMLDivElement, flight: Flight, speed: number) {
     }
     layer.append(token);
     const start = 'translate(-50%, -50%)';
-    const offset = (index - (drops - 1) / 2) * 6;
+    const offset = (index - (drops - 1) / 2) * (isometric ? 10 : 6);
     const move = token.animate(
       [
         { opacity: 0, transform: `${start} scale(.72)`, offset: 0 },
@@ -157,7 +161,7 @@ function launchFlight(layer: HTMLDivElement, flight: Flight, speed: number) {
         },
         {
           opacity: 1,
-          transform: `${start} translate(${dx * 0.5 + offset}px, ${dy * 0.5 - lift}px) rotate(${offset * 2}deg)`,
+          transform: `${start} translate(${dx * 0.5 + offset}px, ${dy * 0.5 - lift}px) rotate(${offset * 2}deg) scale(${isometric ? 1.12 : 1})`,
           offset: 0.52,
         },
         { opacity: 1, transform: `${start} translate(${dx + offset}px, ${dy}px)`, offset: 0.87 },
@@ -178,28 +182,32 @@ export function ChipFlights({
   game,
   view,
   duration,
+  isometric,
 }: {
   game: TableView;
   view: number | null;
   duration: number;
+  isometric: boolean;
 }) {
   const layer = useRef<HTMLDivElement>(null);
-  const previous = useRef({ game, view });
+  const previous = useRef<{ game: TableView; view: number | null } | null>(null);
 
   useLayoutEffect(() => {
     const before = previous.current;
     previous.current = { game, view };
     const element = layer.current;
     if (!element) return;
-    if (duration === 0 || before.view !== view || before.game.matchId !== game.matchId) {
+    if (duration === 0 || (before && (before.view !== view || before.game.matchId !== game.matchId))) {
       element.replaceChildren();
       return;
     }
-    if (game.revision === before.game.revision) return;
-    element.replaceChildren();
-    if (game.revision < before.game.revision) return;
-    for (const flight of chipMovements(before.game, game)) {
-      launchFlight(element, flight, duration > 0.5 ? 2 : 1);
+    if (!before && (!isometric || game.revision !== 0)) return;
+    if (game.revision === before?.game.revision) return;
+    if (!isometric || (before && game.revision < before.game.revision)) element.replaceChildren();
+    if (before && game.revision < before.game.revision) return;
+    const speed = duration > 0.5 ? 2 : isometric ? 1.4 : 1;
+    for (const flight of chipMovements(before?.game ?? null, game)) {
+      launchFlight(element, flight, speed, isometric);
     }
   });
 

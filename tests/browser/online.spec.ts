@@ -25,6 +25,12 @@ for (const count of [2, 3, 4]) {
           await page.goto('/');
         }
         await page.getByLabel('Ваше имя').fill(names[seat]);
+        if (seat === 3) {
+          const owl = page.getByRole('button', { name: 'Аватар Сова' });
+          await owl.click();
+          await expect(owl).toHaveAttribute('aria-pressed', 'true');
+          await expect(owl.locator('.guest-portrait')).toHaveCSS('animation-name', 'avatar-select');
+        }
         if (seat >= 2) await page.getByLabel('Код приглашения').fill(pages[0].url().split('/').pop()!);
         await page.getByRole('button', { name: seat ? 'Занять место' : 'Создать комнату' }).click();
         await expect(page.getByLabel('Пригласить друзей')).toBeVisible();
@@ -52,6 +58,9 @@ for (const count of [2, 3, 4]) {
         );
       }
       if (count === 4) {
+        const owl = pages[3].locator('.seat-own .guest-portrait');
+        await expect(owl).toHaveAttribute('data-avatar', '7');
+        await expect(owl).toHaveCSS('animation-name', 'none');
         await pages[1].setViewportSize({ width: 320, height: 720 });
         await pages[1].emulateMedia({ reducedMotion: 'reduce' });
         await pages[1].reload();
@@ -66,6 +75,11 @@ for (const count of [2, 3, 4]) {
             };
           }),
         ).toEqual({ width: 320, cardBelowBank: true });
+        await expect(pages[1].getByText('Восстанавливаем соединение…')).toHaveCount(0);
+        await host.getByRole('button', { name: 'Огонь' }).click();
+        const key = pages[1].locator('.seat-reaction [data-kind="fire"]');
+        await expect(key).toBeVisible();
+        await expect(key.locator('.reaction-key-face')).toHaveCSS('animation-name', 'none');
       }
       const initial = (await inspect(host)).game!;
       const actor = pages[initial.hand!.turn!];

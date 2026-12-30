@@ -111,7 +111,7 @@ function PlayerSeat({
   paid: boolean;
   dealKey?: string;
   badge?: ReactNode;
-  reaction?: string;
+  reaction?: ReactNode;
 }) {
   const card = (
     <CardFace
@@ -332,6 +332,7 @@ export function Table({
   reaction,
   reactionSeat,
   badges,
+  extras,
   isometric = false,
 }: {
   game: TableView;
@@ -342,9 +343,10 @@ export function Table({
   advance?: () => void;
   acceptPass?: () => void;
   restart?: () => void;
-  reaction: string;
+  reaction: ReactNode;
   reactionSeat?: number;
   badges?: ReactNode[];
+  extras?: ReactNode;
   isometric?: boolean;
 }) {
   const [wager, setWager] = useState<number | null>(null);
@@ -474,103 +476,112 @@ export function Table({
             </div>
           </div>
         )}
-        <ChipFlights game={game} view={view} duration={duration} />
+        <ChipFlights game={game} view={view} duration={duration} isometric={isometric} />
       </div>
-      {game.phase === 'betting' ? (
-        <div className="controls" data-your-turn={turn === view && pass === null}>
-          <div className="turn-line" aria-live="polite">
-            <div key={isometric ? turn : undefined}>
-              <strong>
-                {pass !== null
-                  ? 'Передача хода'
-                  : turn === view
-                    ? `Ваш ход, ${own?.name}`
-                    : `Ходит ${turn === null ? '…' : game.players[turn].name}`}
-              </strong>
-              <small>
-                {pass !== null
-                  ? 'Карты скрыты между ходами'
-                  : turn === view
-                    ? 'Ваша карта скрыта до вскрытия'
-                    : acceptPass
-                      ? 'Выбран другой ракурс'
-                      : 'Ожидайте свой ход'}
-              </small>
+      <div className="table-actions">
+        {game.phase === 'betting' ? (
+          <div className="controls" data-your-turn={turn === view && pass === null}>
+            <div className="turn-line" aria-live="polite">
+              <div key={isometric ? turn : undefined}>
+                <strong>
+                  {pass !== null
+                    ? 'Передача хода'
+                    : turn === view
+                      ? `Ваш ход, ${own?.name}`
+                      : `Ходит ${turn === null ? '…' : game.players[turn].name}`}
+                </strong>
+                <small>
+                  {pass !== null
+                    ? 'Карты скрыты между ходами'
+                    : turn === view
+                      ? 'Ваша карта скрыта до вскрытия'
+                      : acceptPass
+                        ? 'Выбран другой ракурс'
+                        : 'Ожидайте свой ход'}
+                </small>
+              </div>
             </div>
-          </div>
-          {pass === null &&
-            wager === game.revision &&
-            legal.actions.some((action) => action === 'bet' || action === 'raise') && (
-              <Wager
-                legal={legal}
-                rising={legal.actions.includes('raise')}
-                send={send}
-                close={() => setWager(null)}
-              />
-            )}
-          {pass === null && legal.actions.length > 0 && (
-            <div className="action-grid">
-              <button
-                title="Отказаться от банка"
-                onClick={() => {
-                  if (
-                    !legal.actions.includes('check') ||
-                    window.confirm('Доступен чек. Вы уверены, что хотите спасовать?')
-                  )
-                    send('fold');
-                }}
-              >
-                <Flag size={16} />
-                Пас
-              </button>
-              <button
-                className="action-match"
-                onClick={() => send(legal.actions.includes('check') ? 'check' : 'call')}
-              >
-                <Check size={18} />
-                {legal.call ? `Колл ${format(legal.call)}` : 'Чек'}
-              </button>
-              {(legal.actions.includes('bet') || legal.actions.includes('raise')) && (
-                <button
-                  className="primary action-raise"
-                  onClick={() => setWager(wager === game.revision ? null : game.revision)}
-                >
-                  <ChevronUp size={19} />
-                  {legal.actions.includes('bet') ? 'Ставка' : 'Рейз'}
-                </button>
+            {pass === null &&
+              wager === game.revision &&
+              legal.actions.some((action) => action === 'bet' || action === 'raise') && (
+                <Wager
+                  legal={legal}
+                  rising={legal.actions.includes('raise')}
+                  send={send}
+                  close={() => setWager(null)}
+                />
               )}
-              {legal.actions.includes('all-in') && (
+            {pass === null && legal.actions.length > 0 && (
+              <div className="action-grid">
                 <button
-                  className="all-in"
+                  title="Отказаться от банка"
                   onClick={() => {
-                    if (window.confirm('Поставить весь оставшийся стек?')) send('all-in');
+                    if (
+                      !legal.actions.includes('check') ||
+                      window.confirm('Доступен чек. Вы уверены, что хотите спасовать?')
+                    )
+                      send('fold');
                   }}
                 >
-                  <Sparkles size={16} />
-                  Олл-ин
+                  <Flag size={16} />
+                  Пас
                 </button>
-              )}
-            </div>
-          )}
-          {pass === null && acceptPass && !legal.actions.length && (
-            <button className="full" onClick={acceptPass}>
-              К текущему игроку <ArrowDown size={16} />
+                <button
+                  className="action-match"
+                  onClick={() => send(legal.actions.includes('check') ? 'check' : 'call')}
+                >
+                  <Check size={18} />
+                  {legal.call ? `Колл ${format(legal.call)}` : 'Чек'}
+                </button>
+                {(legal.actions.includes('bet') || legal.actions.includes('raise')) && (
+                  <button
+                    className="primary action-raise"
+                    onClick={() => setWager(wager === game.revision ? null : game.revision)}
+                  >
+                    <ChevronUp size={19} />
+                    {legal.actions.includes('bet') ? 'Ставка' : 'Рейз'}
+                  </button>
+                )}
+                {legal.actions.includes('all-in') && (
+                  <button
+                    className="all-in"
+                    onClick={() => {
+                      if (window.confirm('Поставить весь оставшийся стек?')) send('all-in');
+                    }}
+                  >
+                    <Sparkles size={16} />
+                    Олл-ин
+                  </button>
+                )}
+              </div>
+            )}
+            {pass === null && acceptPass && !legal.actions.length && (
+              <button className="full" onClick={acceptPass}>
+                К текущему игроку <ArrowDown size={16} />
+              </button>
+            )}
+            {pass === null && legal.reason && legal.actions.length > 0 && (
+              <small className="muted">{legal.reason}</small>
+            )}
+          </div>
+        ) : (
+          <Result
+            key={game.phase}
+            game={game}
+            advance={advance}
+            restart={restart}
+            duration={duration}
+          />
+        )}
+        {restart && (
+          <div className="table-footer">
+            <button className="text-button" onClick={restart}>
+              <RotateCw size={13} /> Новая партия
             </button>
-          )}
-          {pass === null && legal.reason && legal.actions.length > 0 && (
-            <small className="muted">{legal.reason}</small>
-          )}
-        </div>
-      ) : (
-        <Result key={game.phase} game={game} advance={advance} restart={restart} duration={duration} />
-      )}
-      {restart && (
-        <div className="table-footer">
-          <button className="text-button" onClick={restart}>
-            <RotateCw size={13} /> Новая партия
-          </button>
-        </div>
-      )}
+          </div>
+        )}
+        {extras}
+      </div>
     </section>
   );
 }
