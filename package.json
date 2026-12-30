@@ -11,7 +11,7 @@
     "test:e2e": "playwright test",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "start": "npm run build && tsx server/main.ts",
+    "start": "npm run build && tsx server/main.ts --port=4332",
     "dev:network": "tsx server/main.ts --dev --lab"
   },
   "dependencies": {

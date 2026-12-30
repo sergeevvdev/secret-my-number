@@ -39,7 +39,8 @@ function publicInviteOrigin() {
 }
 const inviteOrigin = publicInviteOrigin();
 const store = await openStore();
-const port = Number(process.env.PORT || (labMode ? 3100 : 3000));
+const portOption = process.argv.find((arg) => arg.startsWith('--port='))?.slice('--port='.length);
+const port = Number(process.env.PORT || portOption || (labMode ? 3100 : 3000));
 class GameModule {}
 Module({})(GameModule);
 const app = await NestFactory.create(GameModule, { logger: ['warn', 'error'], bodyParser: false });
