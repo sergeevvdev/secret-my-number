@@ -14,7 +14,7 @@ import { motion } from 'motion/react';
 import { useId, useState, type ReactNode } from 'react';
 import type { Action, legalActions, tableView } from '../engine/game';
 import { avatars, format } from './labels';
-import { ChipFlights, ChipStack } from './Chips';
+import { ChipFlights, Commitments, FeltChips } from './Chips';
 
 export type Effects = {
   sound: boolean;
@@ -61,35 +61,6 @@ function CardFace({
   );
 }
 
-function SeatChips({
-  amount,
-  label,
-  anchor,
-  visible,
-}: {
-  amount: number;
-  label: string;
-  anchor: string;
-  visible: boolean;
-}) {
-  if (!amount) return null;
-  return (
-    <span
-      className="seat-chips"
-      data-chip-anchor={anchor}
-      data-visible={visible}
-      role={visible ? 'img' : undefined}
-      aria-label={visible ? `${label}: ${format(amount)}` : undefined}
-      aria-hidden={!visible}
-    >
-      <ChipStack amount={amount} />
-      <span className="seat-chip-label">
-        {label} <b className="seat-chip-value">{format(amount)}</b>
-      </span>
-    </span>
-  );
-}
-
 function PlayerSeat({
   player,
   own,
@@ -101,6 +72,7 @@ function PlayerSeat({
   dealKey,
   badge,
   reaction,
+  feltChips,
 }: {
   player: Seat;
   own: boolean;
@@ -112,6 +84,7 @@ function PlayerSeat({
   dealKey?: string;
   badge?: ReactNode;
   reaction?: ReactNode;
+  feltChips: boolean;
 }) {
   const card = (
     <CardFace
@@ -156,21 +129,19 @@ function PlayerSeat({
             {player.name}
             {own && <span className="you">Вы</span>}
           </strong>
-          <small data-chip-anchor={`seat-${player.seat}`}>{format(player.stack)}</small>
+          <small data-chip-anchor={feltChips ? undefined : `seat-${player.seat}`}>
+            {format(player.stack)}
+          </small>
         </span>
       </div>
       {(player.folded || player.allIn || player.out) && (
         <span className="seat-status">{player.folded ? 'Пас' : player.allIn ? 'Олл-ин' : 'Выбыл'}</span>
       )}
-      <div className="seat-commitments">
-        <SeatChips amount={player.bet} label="Ставка" anchor={`bet-${player.seat}`} visible={showBet} />
-        <SeatChips
-          amount={player.ante}
-          label="Взнос"
-          anchor={`ante-${player.seat}`}
-          visible={showBet}
-        />
-      </div>
+      {!feltChips && (
+        <div className="seat-commitments">
+          <Commitments player={player} visible={showBet} />
+        </div>
+      )}
     </div>
   );
 }
@@ -352,6 +323,7 @@ export function Table({
   const [wager, setWager] = useState<number | null>(null);
   const players = game.players;
   const own = view === null ? null : players[view];
+  const feltChips = isometric && !!own;
   const opponents = own ? players.slice(own.seat + 1).concat(players.slice(0, own.seat)) : players;
   const turn = game.hand?.turn ?? null;
   const legal = game.legal;
@@ -371,6 +343,31 @@ export function Table({
     dispatch(action, to);
     setWager(null);
   };
+  const bankReadout = (
+    <>
+      <div className="bank-value">
+        <span>{betting ? (isometric ? 'Банк' : 'Всего') : 'Разыграно'}</span>{' '}
+        {isometric && duration > 0 ? (
+          <motion.b
+            className="bank-amount"
+            key={centerAmount}
+            initial={{ scale: 0.88, y: 3 }}
+            animate={{ scale: 1, y: 0 }}
+            transition={{ duration: 0.25 }}
+          >
+            {format(centerAmount)}
+          </motion.b>
+        ) : (
+          <b className="bank-amount">{format(centerAmount)}</b>
+        )}
+      </div>
+      {!betting && side.length > 1 && (
+        <div className="side-summary">
+          {side.map((bank) => format(bank.amount)).join(' + ')} · {side.length} банка
+        </div>
+      )}
+    </>
+  );
   return (
     <section className="surface game-panel" aria-label="Игровой стол" data-phase={game.phase}>
       <div className="table-bar">
@@ -389,6 +386,7 @@ export function Table({
             </b>
           </span>
         </div>
+        {isometric && game.phase !== 'level' && <div className="table-bank">{bankReadout}</div>}
       </div>
       <div className="arena" data-handoff={pass !== null}>
         <div className="felt" aria-hidden="true" />
@@ -400,6 +398,7 @@ export function Table({
           </div>
         ) : (
           <>
+            {feltChips && <FeltChips own={own} opponents={opponents} visible={betting} />}
             <div className={`opponents opponents-${opponents.length}`}>
               {opponents.map((player) => (
                 <PlayerSeat
@@ -414,6 +413,7 @@ export function Table({
                   showBet={betting}
                   paid={paidSeats.has(player.seat)}
                   dealKey={dealKey}
+                  feltChips={feltChips}
                 />
               ))}
             </div>
@@ -424,27 +424,7 @@ export function Table({
                 </span>
               )}
               <span className="bank-anchor" data-chip-anchor="bank" aria-hidden="true" />
-              <div className="bank-value">
-                <span>{betting ? (isometric ? 'Банк' : 'Всего') : 'Разыграно'}</span>{' '}
-                {isometric && duration > 0 ? (
-                  <motion.b
-                    className="bank-amount"
-                    key={centerAmount}
-                    initial={{ scale: 0.88, y: 3 }}
-                    animate={{ scale: 1, y: 0 }}
-                    transition={{ duration: 0.25 }}
-                  >
-                    {format(centerAmount)}
-                  </motion.b>
-                ) : (
-                  <b className="bank-amount">{format(centerAmount)}</b>
-                )}
-              </div>
-              {!betting && side.length > 1 && (
-                <div className="side-summary">
-                  {side.map((bank) => format(bank.amount)).join(' + ')} · {side.length} банка
-                </div>
-              )}
+              {!isometric && bankReadout}
             </div>
             {own && (
               <div className="own-position">
@@ -459,6 +439,7 @@ export function Table({
                   showBet={betting}
                   paid={paidSeats.has(own.seat)}
                   dealKey={dealKey}
+                  feltChips={feltChips}
                 />
               </div>
             )}

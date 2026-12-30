@@ -51,6 +51,9 @@ for (const count of [2, 3, 4]) {
         await expect(page.locator('.seat-own').getByLabel('Скрытая карта')).toHaveCount(1);
         await expect(page.locator('.card-face')).toHaveCount(count - 1);
         await expect(page.locator('.deal-card[data-dealing="true"]')).toHaveCount(count);
+        const felt = page.locator('.felt-chips');
+        await expect(felt.locator('.felt-reserve .chip-stack')).toHaveCount(count);
+        await expect(felt.getByRole('img', { name: 'Взнос: 1' })).toHaveCount(count);
         const state = await inspect(page);
         expect(state.game?.players[seat].rank).toBeNull();
         expect(JSON.stringify(state)).not.toMatch(
@@ -80,6 +83,11 @@ for (const count of [2, 3, 4]) {
         const key = pages[1].locator('.seat-reaction [data-kind="fire"]');
         await expect(key).toBeVisible();
         await expect(key.locator('.reaction-key-face')).toHaveCSS('animation-name', 'none');
+        await expect(key.locator('.reaction-fx')).toBeHidden();
+        await expect(host.locator('.seat-own .reaction-fx i').first()).toHaveCSS(
+          'animation-name',
+          'fire-ember',
+        );
       }
       const initial = (await inspect(host)).game!;
       const actor = pages[initial.hand!.turn!];

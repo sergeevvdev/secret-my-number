@@ -13,7 +13,7 @@ import {
 import type { Action } from './engine/game';
 import { errorText, request } from './online-api';
 import { GuestPortrait, LobbyTable } from './ui/LobbyTable';
-import { ReactionKey } from './ui/ReactionKey';
+import { ReactionKey, reactionLifetime } from './ui/ReactionKey';
 import { Table } from './ui/Table';
 import { sound } from './ui/sound';
 import './style.css';
@@ -115,7 +115,7 @@ function Online() {
   }, [retry]);
   useEffect(() => {
     if (!reaction) return;
-    const t = setTimeout(() => setReaction(null), 1600);
+    const t = setTimeout(() => setReaction(null), reactionLifetime);
     return () => clearTimeout(t);
   }, [reaction]);
   useEffect(() => {

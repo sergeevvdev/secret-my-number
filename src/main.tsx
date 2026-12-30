@@ -11,7 +11,7 @@ import type { Session } from './engine/scenarios';
 import { Developer } from './ui/Developer';
 import { actionLabels, avatars, format } from './ui/labels';
 import { PlayerScreens } from './ui/PlayerScreens';
-import { ReactionKey } from './ui/ReactionKey';
+import { ReactionKey, reactionLifetime } from './ui/ReactionKey';
 import { Settings } from './ui/Settings';
 import { Table } from './ui/Table';
 import type { Effects } from './ui/Table';
@@ -165,7 +165,7 @@ function App() {
   }, [panel]);
   useEffect(() => {
     if (!reaction) return;
-    const timer = window.setTimeout(() => setReaction(null), 1200);
+    const timer = window.setTimeout(() => setReaction(null), reactionLifetime);
     return () => window.clearTimeout(timer);
   }, [reaction]);
 
