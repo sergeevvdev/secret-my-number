@@ -4,7 +4,7 @@ import { io, type Socket } from 'socket.io-client';
 import { Copy, DoorOpen, Volume2, VolumeX } from 'lucide-react';
 import { codePattern, symbols, type Snapshot } from './contracts';
 import type { Action } from './engine/game';
-import { guestAvatars, LobbyTable, PixelAvatar } from './ui/LobbyTable';
+import { guestAvatars, GuestPortrait, LobbyTable } from './ui/LobbyTable';
 import { Table } from './ui/Table';
 import { sound } from './ui/sound';
 import './style.css';
@@ -214,10 +214,12 @@ function Online() {
   const editing = stage === 'home' || stage === 'join',
     unavailable = !live || busy;
   return (
-    <div className="app pixel-lounge" data-screen={game ? 'table' : stage}>
+    <div className="app isometric-room">
       <header className="topbar">
         <div className="shell top-inner">
-          <h1 className="brand">Secret My Number</h1>
+          <h1 className="brand">
+            <span>Secret</span> <span>My Number</span>
+          </h1>
           {room && (
             <div className="top-actions">
               {game && <span className="local-tag">{room.code}</span>}
@@ -256,7 +258,7 @@ function Online() {
         )}
         {editing && (
           <section className="room-card welcome">
-            <div className="welcome-deck" aria-hidden="true">
+            <div className="welcome-scene" aria-hidden="true">
               <span className="deck-card">?</span>
             </div>
             <h2>{code ? 'За стол по приглашению' : 'Сыграть с друзьями'}</h2>
@@ -292,7 +294,7 @@ function Online() {
                     aria-label={'Аватар ' + label}
                     onClick={() => setAvatar(i)}
                   >
-                    <PixelAvatar index={i} />
+                    <GuestPortrait index={i} />
                   </button>
                 ))}
               </div>
@@ -329,6 +331,7 @@ function Online() {
                   <Table
                     game={game}
                     view={room.seat}
+                    isometric
                     pass={null}
                     effects={{
                       sound: audible,
@@ -341,9 +344,8 @@ function Online() {
                     reaction={reaction?.symbol || ''}
                     reactionSeat={reaction?.seat}
                     badges={room.players.map((m, seat) => (
-                      <PixelAvatar key={seat} index={m.avatar} />
+                      <GuestPortrait key={seat} index={m.avatar} />
                     ))}
-                    bankLabel="Банк"
                     restart={
                       game.phase === 'winner' && room.seat === room.host
                         ? () => void command('rematch')

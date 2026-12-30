@@ -2,8 +2,8 @@ import type { Snapshot } from '../contracts';
 
 export const guestAvatars = ['Лиса', 'Лягушка', 'Кот', 'Медведь'];
 
-export function PixelAvatar({ index }: { index: number }) {
-  return <span className="pixel-avatar" data-avatar={index} aria-hidden="true" />;
+export function GuestPortrait({ index }: { index: number }) {
+  return <span className="guest-portrait" data-avatar={index} aria-hidden="true" />;
 }
 
 export function LobbyTable({
@@ -17,7 +17,7 @@ export function LobbyTable({
 }) {
   const count = room.players.length;
   return (
-    <ol className="lobby-table" aria-label="Места за столом">
+    <ol className="lobby-table" aria-label="Места за столом" data-seats={count}>
       {Array.from({ length: 4 }, (_, position) => {
         const seat = position < count ? (room.seat + position) % count : position;
         const member = room.players[seat];
@@ -30,8 +30,12 @@ export function LobbyTable({
             data-empty={!member}
             data-online={member?.online}
           >
-            <div className="lobby-medallion" aria-hidden="true">
-              {member ? <PixelAvatar index={member.avatar} /> : <span className="empty-seat">+</span>}
+            <div
+              className="lobby-medallion"
+              key={member ? member.name + member.avatar : 'empty'}
+              aria-hidden="true"
+            >
+              {member ? <GuestPortrait index={member.avatar} /> : <span className="empty-seat">+</span>}
             </div>
             {member ? (
               <>

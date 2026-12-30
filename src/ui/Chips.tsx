@@ -166,6 +166,7 @@ function launchFlight(layer: HTMLDivElement, flight: Flight, speed: number) {
       {
         duration: flight.duration * speed,
         delay: (flight.delay + index * 24) * speed,
+        easing: 'cubic-bezier(0.23, 0.64, 0.35, 1)',
         fill: 'backwards',
       },
     );

@@ -30,15 +30,25 @@ function CardFace({
   rank,
   active,
   duration,
+  isometric,
 }: {
   rank: number | null;
   active: boolean;
   duration: number;
+  isometric: boolean;
 }) {
   return (
     <motion.div
       className={`card ${rank == null ? 'card-back' : 'card-face'} ${active ? 'card-active' : ''}`}
-      initial={duration ? { opacity: 0, scale: 0.86, rotateY: rank == null ? 0 : -55 } : false}
+      initial={
+        duration
+          ? {
+              opacity: isometric ? 0.5 : 0,
+              scale: isometric ? 0.94 : 0.86,
+              rotateY: rank == null ? 0 : isometric ? -78 : -55,
+            }
+          : false
+      }
       animate={{ opacity: 1, scale: 1, rotateY: 0 }}
       transition={{ duration }}
       role="img"
@@ -88,6 +98,7 @@ function PlayerSeat({
   showCards,
   showBet,
   paid,
+  dealKey,
   badge,
   reaction,
 }: {
@@ -98,9 +109,19 @@ function PlayerSeat({
   showCards: boolean;
   showBet: boolean;
   paid: boolean;
+  dealKey?: string;
   badge?: ReactNode;
   reaction?: string;
 }) {
+  const card = (
+    <CardFace
+      key={String(player.rank)}
+      rank={player.rank}
+      duration={duration}
+      active={acting}
+      isometric={dealKey !== undefined}
+    />
+  );
   return (
     <div
       className={`seat ${own ? 'seat-own' : ''} ${acting ? 'seat-acting' : ''} ${player.folded || player.out ? 'seat-folded' : ''}`}
@@ -109,7 +130,13 @@ function PlayerSeat({
     >
       {player.playing &&
         (showCards ? (
-          <CardFace key={String(player.rank)} rank={player.rank} duration={duration} active={acting} />
+          dealKey ? (
+            <div key={dealKey} className="deal-card" data-dealing={showBet && duration > 0}>
+              {card}
+            </div>
+          ) : (
+            card
+          )
         ) : (
           <div className="seat-card-space" aria-hidden="true" />
         ))}
@@ -305,7 +332,7 @@ export function Table({
   reaction,
   reactionSeat,
   badges,
-  bankLabel = 'Всего',
+  isometric = false,
 }: {
   game: TableView;
   view: number | null;
@@ -318,7 +345,7 @@ export function Table({
   reaction: string;
   reactionSeat?: number;
   badges?: ReactNode[];
-  bankLabel?: string;
+  isometric?: boolean;
 }) {
   const [wager, setWager] = useState<number | null>(null);
   const players = game.players;
@@ -333,6 +360,7 @@ export function Table({
         ? 0.85
         : 0.26;
   const betting = game.phase === 'betting';
+  const dealKey = isometric && game.hand ? game.matchId + '/' + game.hand.id : undefined;
   const side = game.hand?.pots ?? [];
   const paidSeats = new Set(side.flatMap((bank) => bank.awards.map(({ seat }) => seat)));
   const pot = game.hand?.pot ?? 0;
@@ -342,7 +370,7 @@ export function Table({
     setWager(null);
   };
   return (
-    <section className="surface game-panel" aria-label="Игровой стол">
+    <section className="surface game-panel" aria-label="Игровой стол" data-phase={game.phase}>
       <div className="table-bar">
         <div className="table-title">Раздача {game.hand?.id ?? '—'}</div>
         <div className="table-stats">
@@ -383,6 +411,7 @@ export function Table({
                   showCards={pass === null}
                   showBet={betting}
                   paid={paidSeats.has(player.seat)}
+                  dealKey={dealKey}
                 />
               ))}
             </div>
@@ -394,8 +423,20 @@ export function Table({
               )}
               <span className="bank-anchor" data-chip-anchor="bank" aria-hidden="true" />
               <div className="bank-value">
-                <span>{betting ? bankLabel : 'Разыграно'}</span>{' '}
-                <b className="bank-amount">{format(centerAmount)}</b>
+                <span>{betting ? (isometric ? 'Банк' : 'Всего') : 'Разыграно'}</span>{' '}
+                {isometric && duration > 0 ? (
+                  <motion.b
+                    className="bank-amount"
+                    key={centerAmount}
+                    initial={{ scale: 0.88, y: 3 }}
+                    animate={{ scale: 1, y: 0 }}
+                    transition={{ duration: 0.25 }}
+                  >
+                    {format(centerAmount)}
+                  </motion.b>
+                ) : (
+                  <b className="bank-amount">{format(centerAmount)}</b>
+                )}
               </div>
               {!betting && side.length > 1 && (
                 <div className="side-summary">
@@ -415,6 +456,7 @@ export function Table({
                   showCards={pass === null}
                   showBet={betting}
                   paid={paidSeats.has(own.seat)}
+                  dealKey={dealKey}
                 />
               </div>
             )}
@@ -437,7 +479,7 @@ export function Table({
       {game.phase === 'betting' ? (
         <div className="controls" data-your-turn={turn === view && pass === null}>
           <div className="turn-line" aria-live="polite">
-            <div>
+            <div key={isometric ? turn : undefined}>
               <strong>
                 {pass !== null
                   ? 'Передача хода'

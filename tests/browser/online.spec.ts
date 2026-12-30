@@ -44,6 +44,7 @@ for (const count of [2, 3, 4]) {
         await expect(page.locator('.seat-own')).toContainText(names[seat]);
         await expect(page.locator('.seat-own').getByLabel('Скрытая карта')).toHaveCount(1);
         await expect(page.locator('.card-face')).toHaveCount(count - 1);
+        await expect(page.locator('.deal-card[data-dealing="true"]')).toHaveCount(count);
         const state = await inspect(page);
         expect(state.game?.players[seat].rank).toBeNull();
         expect(JSON.stringify(state)).not.toMatch(
@@ -52,7 +53,19 @@ for (const count of [2, 3, 4]) {
       }
       if (count === 4) {
         await pages[1].setViewportSize({ width: 320, height: 720 });
-        expect(await pages[1].evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+        await pages[1].emulateMedia({ reducedMotion: 'reduce' });
+        await pages[1].reload();
+        await expect(pages[1].locator('.deal-card[data-dealing="false"]')).toHaveCount(4);
+        expect(
+          await pages[1].evaluate(() => {
+            const own = document.querySelector('.seat-own .card')!.getBoundingClientRect();
+            const bank = document.querySelector('.bank-value')!.getBoundingClientRect();
+            return {
+              width: document.documentElement.scrollWidth,
+              cardBelowBank: own.top >= bank.bottom,
+            };
+          }),
+        ).toEqual({ width: 320, cardBelowBank: true });
       }
       const initial = (await inspect(host)).game!;
       const actor = pages[initial.hand!.turn!];
@@ -75,6 +88,9 @@ for (const count of [2, 3, 4]) {
       for (const page of pages) {
         await expect(page.locator('.table-title')).toHaveText('Раздача 2', { timeout: 8000 });
         await expect(page.locator('.seat-own').getByLabel('Скрытая карта')).toHaveCount(1);
+      }
+      if (count === 4) {
+        await expect(pages[1].locator('.chip-flight')).toHaveCount(0);
       }
       if (count === 2) {
         for (let hand = 0; hand < 12; hand++) {
